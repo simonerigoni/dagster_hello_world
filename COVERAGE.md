@@ -1,0 +1,19 @@
+| Name                                      |    Stmts |     Miss |    Cover |
+|------------------------------------------ | -------: | -------: | -------: |
+| src/dagster\_hello\_world/\_\_init\_\_.py |        0 |        0 |     100% |
+| src/dagster\_hello\_world/assets.py       |       63 |        0 |     100% |
+| src/dagster\_hello\_world/automation.py   |       16 |        0 |     100% |
+| src/dagster\_hello\_world/checks.py       |       20 |        0 |     100% |
+| src/dagster\_hello\_world/config.py       |       37 |        0 |     100% |
+| src/dagster\_hello\_world/definitions.py  |       14 |        0 |     100% |
+| src/dagster\_hello\_world/graph.py        |       55 |        0 |     100% |
+| src/dagster\_hello\_world/resources.py    |       30 |        0 |     100% |
+| tests/\_\_init\_\_.py                     |        0 |        0 |     100% |
+| tests/conftest.py                         |       33 |        0 |     100% |
+| tests/test\_assets.py                     |       62 |        0 |     100% |
+| tests/test\_automation.py                 |       69 |        0 |     100% |
+| tests/test\_checks.py                     |       32 |        0 |     100% |
+| tests/test\_config.py                     |       30 |        0 |     100% |
+| tests/test\_graph.py                      |       24 |        0 |     100% |
+| tests/test\_resources.py                  |       55 |        0 |     100% |
+| **TOTAL**                                 |  **540** |    **0** | **100%** |

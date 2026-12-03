@@ -25,7 +25,7 @@
 **Files:** `pyproject.toml`, `.python-version`, `.gitignore`, `.env.example`, `.pre-commit-config.yaml`, `renovate.json`, `.github/FUNDING.yml`, `.github/workflows/ci.yml`, `src/dagster_hello_world/__init__.py`, `src/dagster_hello_world/config.py`, `tests/test_config.py`
 
 **Interfaces:**
-- Produces: `config.ROOT`, `DATA`, `CITIES_CSV`, `IMAGES`, `ASSET_GRAPH_PNG`, `ENV`, `DUCKDB_PATH: Path`, `OPEN_METEO_URL`, `FIRST_PARTITION_DATE`, `GROUP_NAME`, `SCHEDULE_CRON`, `DAILY_VARIABLES`, `_load_local_settings()`
+- Produces: `config.ROOT`, `DATA`, `CITIES_CSV`, `IMAGES`, `ASSET_GRAPH_PNG`, `ENV`, `DUCKDB_PATH: Path`, `OPEN_METEO_URL`, `DAILY_VARIABLES`, `FIRST_PARTITION_DATE`, `GROUP_NAME`, `SCHEDULE_HOUR_UTC`, `_load_local_settings()`
 
 - [ ] Write `tests/test_config.py`: `.env` missing raises `Exception("Error: .env was not found in the project folder")`; `.env` found is loaded with `override=False`; `DUCKDB_PATH` is absolute and under the project folder; `python -m dagster_hello_world.config` prints every constant.
 - [ ] Run it, see it fail (module missing).
@@ -48,7 +48,7 @@
 
 **Interfaces:**
 - Consumes: both resources from Task 2, `config`
-- Produces: assets `cities`, `raw_weather` (daily partitions, single-run backfill), `daily_weather`, `city_summary`; `daily_partitions`
+- Produces: assets `cities`, `raw_weather` (daily partitions, single-run backfill), `daily_weather` (unpartitioned, rebuilt from all the days), `city_summary`; `daily_partitions`
 
 - [ ] `conftest.py`: fixtures for a temporary `DuckDBResource` and a `FakeOpenMeteo` that returns fixed values (and `None` for one city on request).
 - [ ] Tests: materialize all four for one partition and check the tables and the metadata (`row_count`, `preview`, `chart`); running the same day twice does not duplicate rows; a range of days in one run (range tags) writes every day.
@@ -68,7 +68,7 @@
 **Interfaces:**
 - Produces: `weather_job`, `weather_schedule`, `cities_csv_sensor`, `defs`
 
-- [ ] Tests: the job selects the four assets and runs with a partition key; the schedule is stopped by default, runs at `SCHEDULE_CRON` and returns the latest complete day; the sensor skips when the file is unchanged and returns a `RunRequest` with the new mtime as cursor when it changes; `defs` is loadable (`Definitions.validate_loadable`).
+- [ ] Tests: the job selects the four assets and runs with a partition key; the schedule is stopped by default, runs at `SCHEDULE_HOUR_UTC` (07:00) and returns the day before; the sensor skips when the file is unchanged and returns a `RunRequest` with the new mtime as cursor when it changes; `defs` is loadable (`Definitions.validate_loadable`).
 - [ ] See them fail, implement, see them pass, commit.
 
 ## Task 6: Asset graph picture
