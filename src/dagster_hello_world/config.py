@@ -43,8 +43,8 @@ DAILY_VARIABLES = ["temperature_2m_max", "temperature_2m_min", "precipitation_su
 # The first day of the daily partitions, so a backfill covers about a month of weather.
 FIRST_PARTITION_DATE = "2026-11-01"
 GROUP_NAME = "weather"
-# Every day at 07:00 UTC, when the weather of the day before is complete.
-SCHEDULE_CRON = "0 7 * * *"
+# The schedule runs every day at 07:00 UTC, for the day before.
+SCHEDULE_HOUR_UTC = 7
 
 if __name__ == "__main__":
     print(f"{PROJECT_NAME = }")
@@ -59,4 +59,4 @@ if __name__ == "__main__":
     print(f"{DAILY_VARIABLES = }")
     print(f"{FIRST_PARTITION_DATE = }")
     print(f"{GROUP_NAME = }")
-    print(f"{SCHEDULE_CRON = }")
+    print(f"{SCHEDULE_HOUR_UTC = }")

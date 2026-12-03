@@ -1,0 +1,115 @@
+"""Tests of the job, the schedule, the sensor and the definitions that wire everything."""
+
+import os
+import runpy
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+import dagster as dg
+import pytest
+
+from dagster_hello_world import config
+from dagster_hello_world.automation import cities_csv_sensor
+from dagster_hello_world.definitions import defs
+from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource
+from tests.conftest import FakeOpenMeteo
+
+Materialize = Callable[..., dg.ExecuteInProcessResult]
+
+
+def test_definitions_are_loadable() -> None:
+    """Same check as `dagster definitions validate`."""
+    dg.Definitions.validate_loadable(defs)
+
+
+def test_resources_use_the_config() -> None:
+    resources = defs.resources or {}
+    database = resources["database"]
+    assert isinstance(database, DuckDBResource)
+    assert database.path == str(config.DUCKDB_PATH)
+    open_meteo = resources["open_meteo"]
+    assert isinstance(open_meteo, OpenMeteoResource)
+    assert open_meteo.url == config.OPEN_METEO_URL
+
+
+def test_job_runs_the_assets_and_the_checks(database: DuckDBResource, cities_csv: Path) -> None:
+    # The same definitions as the real ones, but with the fake API
+    fake_defs = dg.Definitions(
+        assets=defs.assets,
+        asset_checks=defs.asset_checks,
+        jobs=defs.jobs,
+        resources={"database": database, "open_meteo": FakeOpenMeteo()},
+    )
+    result = fake_defs.resolve_job_def("weather_job").execute_in_process(partition_key="2026-11-02")
+    assert result.success
+    materialized = {
+        event.asset_key.to_user_string()
+        for event in result.get_asset_materialization_events()
+        if event.asset_key
+    }
+    assert materialized == {"cities", "raw_weather", "daily_weather", "city_summary"}
+    assert len(result.get_asset_check_evaluations()) == 2
+
+
+def test_schedule_runs_every_day_at_7_utc_and_starts_stopped() -> None:
+    schedule = defs.resolve_schedule_def("weather_schedule")
+    assert schedule.cron_schedule == "0 7 * * *"
+    assert schedule.execution_timezone in (None, "UTC")
+    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
+
+
+def test_schedule_runs_the_day_before() -> None:
+    schedule = defs.resolve_schedule_def("weather_schedule")
+    context = dg.build_schedule_context(
+        scheduled_execution_time=datetime(2026, 12, 3, 7, 0, tzinfo=UTC)
+    )
+    run_requests = schedule.evaluate_tick(context).run_requests or []
+    assert [request.partition_key for request in run_requests] == ["2026-12-02"]
+
+
+def test_sensor_starts_stopped() -> None:
+    assert defs.resolve_sensor_def("cities_csv_sensor").default_status == (
+        dg.DefaultSensorStatus.STOPPED
+    )
+
+
+def run_sensor(cursor: str | None) -> tuple[object, str | None]:
+    """Run the sensor once and return what it answered and the cursor it stored."""
+    context = dg.build_sensor_context(cursor=cursor)
+    return cities_csv_sensor(context), context.cursor
+
+
+def test_sensor_starts_a_run_for_the_latest_day_when_the_file_is_new(cities_csv: Path) -> None:
+    request, cursor = run_sensor(cursor=None)
+    assert cursor == str(cities_csv.stat().st_mtime_ns)
+    assert isinstance(request, dg.RunRequest)
+    assert request.run_key == cursor
+    assert request.partition_key is not None
+
+
+def test_sensor_skips_when_the_file_did_not_change(cities_csv: Path) -> None:
+    _, cursor = run_sensor(cursor=None)
+    answer, _ = run_sensor(cursor=cursor)
+    assert isinstance(answer, dg.SkipReason)
+    assert answer.skip_message == "cities.csv did not change"
+
+
+def test_sensor_starts_a_new_run_when_the_file_changes(cities_csv: Path) -> None:
+    _, cursor = run_sensor(cursor=None)
+    later = cities_csv.stat().st_mtime + 10
+    os.utime(cities_csv, (later, later))
+    answer, new_cursor = run_sensor(cursor=cursor)
+    assert new_cursor != cursor
+    assert isinstance(answer, dg.RunRequest)
+
+
+def test_python_dash_m_prints_the_definitions(capsys: pytest.CaptureFixture[str]) -> None:
+    runpy.run_module("dagster_hello_world.definitions", run_name="__main__")
+    assert capsys.readouterr().out.splitlines() == [
+        "assets = ['cities', 'city_summary', 'daily_weather', 'raw_weather']",
+        "checks = ['every_city_present', 'no_null_temperatures']",
+        "jobs = ['weather_job']",
+        "schedules = ['weather_schedule']",
+        "sensors = ['cities_csv_sensor']",
+    ]
