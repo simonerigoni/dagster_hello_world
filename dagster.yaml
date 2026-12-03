@@ -1,0 +1,11 @@
+# Used by `dagster dev` even without DAGSTER_HOME (it reads this file from the
+# project folder). If you set DAGSTER_HOME, copy this file into that folder.
+#
+# DuckDB allows only one writer, so two weather_job runs must not overlap
+# (for example a backfill and the cities.csv sensor).
+concurrency:
+  runs:
+    tag_concurrency_limits:
+      - key: database
+        value: duckdb
+        limit: 1

@@ -2,6 +2,8 @@
 
 import csv
 import runpy
+import subprocess
+import sys
 from collections.abc import Callable
 
 import dagster as dg
@@ -129,3 +131,22 @@ def test_python_dash_m_prints_the_assets(capsys: pytest.CaptureFixture[str]) -> 
         "daily_weather depends on: cities, raw_weather",
         "city_summary depends on: daily_weather",
     ]
+
+
+def test_importing_assets_does_not_warn_about_backfill_policy() -> None:
+    """The warning filter must live in the package, so dagster dev and the workers stay quiet too."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-W",
+            "default",
+            "-c",
+            "from dagster_hello_world.assets import raw_weather",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "BetaWarning" not in result.stderr
+    assert "backfill_policy" not in result.stderr

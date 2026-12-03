@@ -15,7 +15,7 @@ The project also shows:
 
 - **Asset graph and metadata**: every asset reports its row count and a preview of its table, and `city_summary` also reports the chart as an image. All of it is visible on the asset in the UI.
 - **Asset checks**: `no_null_temperatures` and `every_city_present` run on `daily_weather` after every run, like the data tests of dbt. The API returns `null` for a day it has no data for, so the first one is a real check, not a decoration.
-- **Partitions and backfills**: `raw_weather` has daily partitions. Select a range of days in the UI to backfill them. DuckDB allows only one writer at a time, so `raw_weather` uses a single-run backfill policy: a backfill is one run that loops over the days instead of many runs that fight for the database file.
+- **Partitions and backfills**: `raw_weather` has daily partitions. Select a range of days in the UI to backfill them. DuckDB allows only one writer at a time, so `raw_weather` uses a single-run backfill policy: a backfill is one run that loops over the days instead of many runs that fight for the database file. The job also uses the in-process executor, so the assets and the checks of one run are not started in parallel, and `dagster.yaml` limits `weather_job` to one run at a time, so a backfill and the `cities_csv_sensor` cannot open the file together.
 - **Resources**: `DuckDBResource` opens the database and `OpenMeteoResource` is the only code that talks to the internet. Both are configured from `config.py`, and the tests replace the second one with a fake.
 - **Job and schedule**: `weather_job` builds all the assets and `weather_schedule` runs it every day at 07:00 UTC for the day before.
 - **Sensor**: `cities_csv_sensor` starts the job for the latest day when `data/cities.csv` changes, so a new city gets its weather without any manual run. It remembers the modification time of the file as its cursor.
@@ -78,7 +78,7 @@ Tests are implemented using `pytest` and coverage is tracked with `pytest-cov`. 
 - `tests/test_resources.py`: the DuckDB file is created and closed, and the API client builds the right request and reads the answer, with `urlopen` replaced by a canned answer
 - `tests/test_assets.py`: the four assets are materialized with Dagster's `materialize` on a temporary DuckDB file and a fake API. It checks the tables, the metadata and the chart, that running a day again replaces it, and that a range of days runs in one run
 - `tests/test_checks.py`: both asset checks pass on good data and fail on missing temperatures and on a city without weather
-- `tests/test_automation.py`: the job, the schedule (every day at 07:00 UTC for the day before), the sensor (new file, same file and changed file) and the loading of the definitions, like `dagster definitions validate`
+- `tests/test_automation.py`: the job, the in-process executor, the one-run-at-a-time database tag, the schedule (every day at 07:00 UTC for the day before), the sensor (new file, same file and changed file) and the loading of the definitions, like `dagster definitions validate`
 - `tests/test_graph.py`: the columns of the asset graph and the picture
 - `tests/test_config.py`: the mandatory `.env`, that the environment wins over the file, and the printed constants
 
@@ -99,16 +99,19 @@ Start Dagster from the root of the repository (after `cp .env.example .env`):
 uv run dagster dev
 ```
 
+`dagster dev` warns that `dg dev` has replaced it. The `dg` command comes from `dagster-dg-cli`, which does not support Python 3.15 yet, so this project keeps `dagster dev`.
+
 Open [http://localhost:3000](http://localhost:3000) and go to **Assets**:
 
 1. Select all the assets and click **Materialize selected**, then choose the day to download. To get a month of weather, select the `raw_weather` partitions of the month and launch the backfill. It is one run, and it takes about a minute and a half because of the 160 API calls.
 2. Click an asset to see its row count, the preview of its table and, for `city_summary`, the chart. The **Checks** tab of `daily_weather` shows the asset checks.
 3. Open **Automation** and turn on `weather_schedule` and `cities_csv_sensor`. The sensor starts a run as soon as it is turned on, and again every time `data/cities.csv` changes.
 
-By default Dagster keeps its runs in a temporary folder that is removed when it stops. To keep the history and the on/off state of the schedule and of the sensor, give it a folder:
+By default Dagster keeps its runs in a temporary folder that is removed when it stops. The `dagster.yaml` file in the project folder is still used, so the one-run-at-a-time limit applies. To keep the history and the on/off state of the schedule and of the sensor, give it a folder and copy `dagster.yaml` there, otherwise the limit is not applied:
 
 ```bash
 mkdir -p temp/dagster_home
+cp dagster.yaml temp/dagster_home/
 DAGSTER_HOME=$PWD/temp/dagster_home uv run dagster dev
 ```
 

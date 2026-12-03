@@ -52,6 +52,26 @@ def test_job_runs_the_assets_and_the_checks(database: DuckDBResource, cities_csv
     assert len(result.get_asset_check_evaluations()) == 2
 
 
+def test_weather_job_runs_steps_in_one_process() -> None:
+    """DuckDB allows one writer, so the steps of a run must not start in parallel."""
+    job = defs.resolve_job_def("weather_job")
+    assert job.executor_def is dg.in_process_executor
+
+
+def test_only_one_weather_job_run_can_use_the_database_at_a_time() -> None:
+    """A backfill and the sensor must not open the DuckDB file together."""
+    import yaml
+
+    job = defs.resolve_job_def("weather_job")
+    assert job.tags.get("database") == "duckdb"
+    instance = yaml.safe_load((config.ROOT / "dagster.yaml").read_text(encoding="utf-8"))
+    assert {
+        "key": "database",
+        "value": "duckdb",
+        "limit": 1,
+    } in instance["concurrency"]["runs"]["tag_concurrency_limits"]
+
+
 def test_schedule_runs_every_day_at_7_utc_and_starts_stopped() -> None:
     schedule = defs.resolve_schedule_def("weather_schedule")
     assert schedule.cron_schedule == "0 7 * * *"

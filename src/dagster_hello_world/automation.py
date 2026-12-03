@@ -7,9 +7,14 @@ import dagster as dg
 from dagster_hello_world import config
 from dagster_hello_world.assets import daily_partitions
 
-# All the assets of the group and their checks, so one run of a day builds everything
+# All the assets of the group and their checks, so one run of a day builds everything.
+# DuckDB allows only one writer: the in-process executor runs the steps one after
+# the other, and the database tag is limited to one run at a time (see dagster.yaml).
 weather_job = dg.define_asset_job(
-    "weather_job", selection=dg.AssetSelection.groups(config.GROUP_NAME)
+    "weather_job",
+    selection=dg.AssetSelection.groups(config.GROUP_NAME),
+    executor_def=dg.in_process_executor,
+    tags={"database": "duckdb"},
 )
 
 # Runs the partition of the day before. It starts stopped, so opening the UI never calls the API

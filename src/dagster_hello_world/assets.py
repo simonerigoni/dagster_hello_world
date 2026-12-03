@@ -4,6 +4,7 @@
 
 import base64
 import io
+import warnings
 
 import dagster as dg
 import duckdb
@@ -11,6 +12,10 @@ from matplotlib.figure import Figure
 
 from dagster_hello_world import config
 from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource
+
+# The single-run backfill policy of raw_weather is still marked as beta.
+# Filter it here, so dagster dev and the worker processes stay quiet too.
+warnings.filterwarnings("ignore", category=dg.BetaWarning, message=".*backfill_policy.*")
 
 # One partition per day, from the first day to yesterday
 daily_partitions = dg.DailyPartitionsDefinition(start_date=config.FIRST_PARTITION_DATE)
