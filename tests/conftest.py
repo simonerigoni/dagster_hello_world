@@ -1,0 +1,65 @@
+"""Fixtures shared by the tests. None of them needs the internet or the real DuckDB file."""
+
+from collections.abc import Callable
+from pathlib import Path
+
+import dagster as dg
+import pytest
+
+from dagster_hello_world.assets import cities, city_summary, daily_weather, raw_weather
+from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, Weather
+
+ASSETS = [cities, raw_weather, daily_weather, city_summary]
+
+
+class FakeOpenMeteo(OpenMeteoResource):
+    """The API without the internet: the temperatures depend on the latitude, so cities differ."""
+
+    url: str = "https://example.com"
+    missing_temperatures: bool = False
+
+    def fetch_day(self, latitude: float, longitude: float, day: str) -> Weather:
+        if self.missing_temperatures:
+            return Weather(None, None, 0.0)
+        return Weather(latitude / 2, latitude / 4, 1.0)
+
+
+@pytest.fixture
+def database(tmp_path: Path) -> DuckDBResource:
+    return DuckDBResource(path=str(tmp_path / "test.duckdb"))
+
+
+@pytest.fixture
+def cities_csv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Two cities, so the expected numbers are easy to read."""
+    csv = tmp_path / "cities.csv"
+    csv.write_text(
+        "name,country,latitude,longitude\nAlpha,Italy,40.0,10.0\nBeta,Norway,60.0,11.0\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("dagster_hello_world.config.CITIES_CSV", csv)
+    return csv
+
+
+@pytest.fixture
+def materialize_weather(
+    database: DuckDBResource, cities_csv: Path
+) -> Callable[..., dg.ExecuteInProcessResult]:
+    """Materialize the four assets for one day, or for a range of days with `last_day`."""
+
+    def materialize(
+        first_day: str = "2026-11-02",
+        last_day: str | None = None,
+        open_meteo: OpenMeteoResource | None = None,
+    ) -> dg.ExecuteInProcessResult:
+        resources = {"database": database, "open_meteo": open_meteo or FakeOpenMeteo()}
+        if last_day is None:
+            return dg.materialize(ASSETS, partition_key=first_day, resources=resources)
+        # These are the tags Dagster puts on the run of a single-run backfill
+        tags = {
+            "dagster/asset_partition_range_start": first_day,
+            "dagster/asset_partition_range_end": last_day,
+        }
+        return dg.materialize(ASSETS, tags=tags, resources=resources)
+
+    return materialize

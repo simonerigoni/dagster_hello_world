@@ -1,0 +1,149 @@
+# Assets
+#
+# python -m dagster_hello_world.assets
+
+import base64
+import io
+
+import dagster as dg
+import duckdb
+from matplotlib.figure import Figure
+
+from dagster_hello_world import config
+from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource
+
+# One partition per day, from the first day to yesterday
+daily_partitions = dg.DailyPartitionsDefinition(start_date=config.FIRST_PARTITION_DATE)
+
+
+def _table_metadata(connection: duckdb.DuckDBPyConnection, table: str) -> dict:
+    """The metadata shown in the Dagster UI for a table: the row count and the first rows."""
+    row_count = connection.execute(f"SELECT count(*) FROM {table}").fetchone()
+    preview = connection.execute(f"SELECT * FROM {table} LIMIT 5")
+    header = [column[0] for column in preview.description]
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join("---" for _ in header) + " |",
+        *("| " + " | ".join(str(value) for value in row) + " |" for row in preview.fetchall()),
+    ]
+    return {
+        "row_count": row_count[0] if row_count else 0,
+        "preview": dg.MetadataValue.md("\n".join(lines)),
+    }
+
+
+@dg.asset(group_name=config.GROUP_NAME, kinds={"csv", "duckdb"})
+def cities(database: DuckDBResource) -> dg.MaterializeResult:
+    """The cities of data/cities.csv."""
+    with database.connect() as connection:
+        connection.execute(
+            "CREATE OR REPLACE TABLE cities AS SELECT * FROM read_csv(?)", [str(config.CITIES_CSV)]
+        )
+        return dg.MaterializeResult(metadata=_table_metadata(connection, "cities"))
+
+
+@dg.asset(
+    deps=[cities],
+    partitions_def=daily_partitions,
+    # DuckDB has one writer, so a backfill is one run that loops over the days
+    backfill_policy=dg.BackfillPolicy.single_run(),
+    group_name=config.GROUP_NAME,
+    kinds={"api", "duckdb"},
+)
+def raw_weather(
+    context: dg.AssetExecutionContext, database: DuckDBResource, open_meteo: OpenMeteoResource
+) -> dg.MaterializeResult:
+    """The daily weather of every city, as Open-Meteo returns it, one partition per day."""
+    with database.connect() as connection:
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS raw_weather (city VARCHAR, day DATE, "
+            "temperature_max DOUBLE, temperature_min DOUBLE, precipitation DOUBLE)"
+        )
+        city_rows = connection.execute(
+            "SELECT name, latitude, longitude FROM cities ORDER BY name"
+        ).fetchall()
+        for day in context.partition_keys:
+            # Delete the day first, so running it again replaces it instead of duplicating it
+            connection.execute("DELETE FROM raw_weather WHERE day = ?", [day])
+            for name, latitude, longitude in city_rows:
+                weather = open_meteo.fetch_day(latitude, longitude, day)
+                connection.execute(
+                    "INSERT INTO raw_weather VALUES (?, ?, ?, ?, ?)", [name, day, *weather]
+                )
+        return dg.MaterializeResult(metadata=_table_metadata(connection, "raw_weather"))
+
+
+@dg.asset(deps=[raw_weather, cities], group_name=config.GROUP_NAME, kinds={"duckdb", "sql"})
+def daily_weather(database: DuckDBResource) -> dg.MaterializeResult:
+    """The weather with the country of the city and the average temperature of the day."""
+    with database.connect() as connection:
+        connection.execute("""
+            CREATE OR REPLACE TABLE daily_weather AS
+            SELECT
+                cities.name AS city,
+                cities.country,
+                raw_weather.day,
+                raw_weather.temperature_max,
+                raw_weather.temperature_min,
+                round((raw_weather.temperature_max + raw_weather.temperature_min) / 2, 1)
+                    AS temperature_avg,
+                raw_weather.precipitation
+            FROM raw_weather
+            INNER JOIN cities ON cities.name = raw_weather.city
+            ORDER BY raw_weather.day, cities.name
+        """)
+        return dg.MaterializeResult(metadata=_table_metadata(connection, "daily_weather"))
+
+
+def _temperature_chart(rows: list[tuple]) -> str:
+    """Draw the average temperature of each city with its minimum and maximum, as markdown."""
+    names = [row[0] for row in rows]
+    lowest = [row[1] for row in rows]
+    highest = [row[2] for row in rows]
+    average = [row[3] for row in rows]
+    # Figure is used instead of pyplot, so no window or global state is involved
+    figure = Figure(figsize=(7, 4))
+    axes = figure.subplots()
+    axes.bar(names, average, color="#4c78a8")
+    axes.vlines(names, lowest, highest, color="black")
+    axes.set_ylabel("Temperature (°C)")
+    axes.set_title("Average, minimum and maximum temperature per city")
+    figure.tight_layout()
+    image = io.BytesIO()
+    figure.savefig(image, format="png")
+    encoded = base64.b64encode(image.getvalue()).decode("ascii")
+    return f"![temperatures](data:image/png;base64,{encoded})"
+
+
+@dg.asset(deps=[daily_weather], group_name=config.GROUP_NAME, kinds={"duckdb", "sql"})
+def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
+    """The temperatures and the rain of every city over all the days, with a chart."""
+    with database.connect() as connection:
+        connection.execute("""
+            CREATE OR REPLACE TABLE city_summary AS
+            SELECT
+                city,
+                country,
+                count(*) AS days,
+                min(temperature_min) AS temperature_min,
+                max(temperature_max) AS temperature_max,
+                round(avg(temperature_avg), 1) AS temperature_avg,
+                round(sum(precipitation), 1) AS precipitation_total
+            FROM daily_weather
+            GROUP BY city, country
+            ORDER BY city
+        """)
+        chart_rows = connection.execute(
+            "SELECT city, temperature_min, temperature_max, temperature_avg "
+            "FROM city_summary ORDER BY city"
+        ).fetchall()
+        metadata = _table_metadata(connection, "city_summary")
+    metadata["chart"] = dg.MetadataValue.md(_temperature_chart(chart_rows))
+    return dg.MaterializeResult(metadata=metadata)
+
+
+if __name__ == "__main__":
+    # Each asset with the assets it depends on
+    for asset in [cities, raw_weather, daily_weather, city_summary]:
+        keys = sorted(key.to_user_string() for key in asset.asset_deps[asset.key])
+        print(f"{asset.key.to_user_string()} depends on: {', '.join(keys) or 'nothing'}")

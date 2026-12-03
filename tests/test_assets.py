@@ -1,0 +1,131 @@
+"""Tests of the four assets, run against a temporary DuckDB file and a fake API."""
+
+import csv
+import runpy
+from collections.abc import Callable
+
+import dagster as dg
+import pytest
+
+from dagster_hello_world import config
+from dagster_hello_world.assets import cities
+from dagster_hello_world.resources import DuckDBResource
+
+Materialize = Callable[..., dg.ExecuteInProcessResult]
+
+
+def metadata_of(result: dg.ExecuteInProcessResult, asset: str) -> dict:
+    """The metadata of the first materialization of an asset, as plain values."""
+    event = result.asset_materializations_for_node(asset)[0]
+    return {name: value.value for name, value in event.metadata.items()}
+
+
+def query(database: DuckDBResource, sql: str) -> list[tuple]:
+    with database.connect() as connection:
+        return connection.execute(sql).fetchall()
+
+
+def test_committed_cities_file_has_the_expected_columns_and_cities() -> None:
+    with config.CITIES_CSV.open(encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+    assert list(rows[0]) == ["name", "country", "latitude", "longitude"]
+    names = {row["name"] for row in rows}
+    countries = {row["country"] for row in rows}
+    assert "Groningen" in names
+    assert "Italy" in countries
+
+
+def test_all_assets_materialize(materialize_weather: Materialize) -> None:
+    assert materialize_weather().success
+
+
+def test_cities_loads_the_csv(materialize_weather: Materialize, database: DuckDBResource) -> None:
+    result = materialize_weather()
+    assert query(database, "SELECT name, country FROM cities ORDER BY name") == [
+        ("Alpha", "Italy"),
+        ("Beta", "Norway"),
+    ]
+    assert metadata_of(result, "cities")["row_count"] == 2
+
+
+def test_raw_weather_has_one_row_per_city_and_day(
+    materialize_weather: Materialize, database: DuckDBResource
+) -> None:
+    materialize_weather("2026-11-02")
+    assert query(
+        database,
+        "SELECT city, CAST(day AS VARCHAR), temperature_max FROM raw_weather ORDER BY city",
+    ) == [("Alpha", "2026-11-02", 20.0), ("Beta", "2026-11-02", 30.0)]
+
+
+def test_running_a_day_again_replaces_it(
+    materialize_weather: Materialize, database: DuckDBResource
+) -> None:
+    materialize_weather("2026-11-02")
+    materialize_weather("2026-11-02")
+    assert query(database, "SELECT count(*) FROM raw_weather") == [(2,)]
+
+
+def test_a_range_of_days_runs_in_one_run(
+    materialize_weather: Materialize, database: DuckDBResource
+) -> None:
+    result = materialize_weather("2026-11-02", "2026-11-04")
+    assert result.success
+    assert query(database, "SELECT count(DISTINCT day) FROM raw_weather") == [(3,)]
+    assert metadata_of(result, "raw_weather")["row_count"] == 6
+
+
+def test_daily_weather_adds_the_country_and_the_average(
+    materialize_weather: Materialize, database: DuckDBResource
+) -> None:
+    materialize_weather("2026-11-02")
+    assert query(
+        database,
+        "SELECT city, country, temperature_max, temperature_min, temperature_avg, precipitation "
+        "FROM daily_weather ORDER BY city",
+    ) == [
+        ("Alpha", "Italy", 20.0, 10.0, 15.0, 1.0),
+        ("Beta", "Norway", 30.0, 15.0, 22.5, 1.0),
+    ]
+
+
+def test_city_summary_has_one_row_per_city(
+    materialize_weather: Materialize, database: DuckDBResource
+) -> None:
+    materialize_weather("2026-11-02", "2026-11-03")
+    assert query(
+        database,
+        "SELECT city, days, temperature_min, temperature_max, temperature_avg, "
+        "precipitation_total FROM city_summary ORDER BY city",
+    ) == [
+        ("Alpha", 2, 10.0, 20.0, 15.0, 2.0),
+        ("Beta", 2, 15.0, 30.0, 22.5, 2.0),
+    ]
+
+
+def test_every_asset_reports_the_row_count_and_a_preview(materialize_weather: Materialize) -> None:
+    result = materialize_weather()
+    for asset in ["cities", "raw_weather", "daily_weather", "city_summary"]:
+        metadata = metadata_of(result, asset)
+        assert metadata["row_count"] == 2
+        assert metadata["preview"].startswith("| ")
+
+
+def test_city_summary_reports_the_chart_as_an_image(materialize_weather: Materialize) -> None:
+    chart = metadata_of(materialize_weather(), "city_summary")["chart"]
+    assert chart.startswith("![temperatures](data:image/png;base64,")
+
+
+def test_assets_are_in_the_weather_group() -> None:
+    assert cities.group_names_by_key[dg.AssetKey("cities")] == config.GROUP_NAME
+
+
+def test_python_dash_m_prints_the_assets(capsys: pytest.CaptureFixture[str]) -> None:
+    runpy.run_module("dagster_hello_world.assets", run_name="__main__")
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == [
+        "cities depends on: nothing",
+        "raw_weather depends on: cities",
+        "daily_weather depends on: cities, raw_weather",
+        "city_summary depends on: daily_weather",
+    ]
