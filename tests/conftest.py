@@ -7,6 +7,7 @@ import dagster as dg
 import pytest
 
 from dagster_hello_world.assets import cities, city_summary, daily_weather, raw_weather
+from dagster_hello_world.checks import all_checks
 from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, Weather
 
 ASSETS = [cities, raw_weather, daily_weather, city_summary]
@@ -45,7 +46,7 @@ def cities_csv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def materialize_weather(
     database: DuckDBResource, cities_csv: Path
 ) -> Callable[..., dg.ExecuteInProcessResult]:
-    """Materialize the four assets for one day, or for a range of days with `last_day`."""
+    """Materialize the four assets and their checks for one day, or for a range with `last_day`."""
 
     def materialize(
         first_day: str = "2026-11-02",
@@ -54,12 +55,14 @@ def materialize_weather(
     ) -> dg.ExecuteInProcessResult:
         resources = {"database": database, "open_meteo": open_meteo or FakeOpenMeteo()}
         if last_day is None:
-            return dg.materialize(ASSETS, partition_key=first_day, resources=resources)
+            return dg.materialize(
+                [*ASSETS, *all_checks], partition_key=first_day, resources=resources
+            )
         # These are the tags Dagster puts on the run of a single-run backfill
         tags = {
             "dagster/asset_partition_range_start": first_day,
             "dagster/asset_partition_range_end": last_day,
         }
-        return dg.materialize(ASSETS, tags=tags, resources=resources)
+        return dg.materialize([*ASSETS, *all_checks], tags=tags, resources=resources)
 
     return materialize

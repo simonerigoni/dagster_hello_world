@@ -133,9 +133,10 @@ def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
             GROUP BY city, country
             ORDER BY city
         """)
+        # A city without temperatures cannot be drawn. The no_null_temperatures check reports it
         chart_rows = connection.execute(
             "SELECT city, temperature_min, temperature_max, temperature_avg "
-            "FROM city_summary ORDER BY city"
+            "FROM city_summary WHERE temperature_avg IS NOT NULL ORDER BY city"
         ).fetchall()
         metadata = _table_metadata(connection, "city_summary")
     metadata["chart"] = dg.MetadataValue.md(_temperature_chart(chart_rows))

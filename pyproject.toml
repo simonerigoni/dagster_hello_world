@@ -48,6 +48,8 @@ testpaths = ["tests"]
 filterwarnings = [
     # The single-run backfill policy of raw_weather is still marked as beta by Dagster
     "ignore::dagster.BetaWarning",
+    # Dagster itself still uses utcfromtimestamp, which Python 3.15 deprecates
+    "ignore:datetime.datetime.utcfromtimestamp:DeprecationWarning",
     # The tests run the modules with `python -m` (runpy) after importing them
     "ignore:.*found in sys.modules:RuntimeWarning",
 ]
