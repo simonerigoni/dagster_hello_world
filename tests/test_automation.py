@@ -113,3 +113,12 @@ def test_python_dash_m_prints_the_definitions(capsys: pytest.CaptureFixture[str]
         "schedules = ['weather_schedule']",
         "sensors = ['cities_csv_sensor']",
     ]
+
+
+def test_python_dash_m_prints_the_automation(capsys: pytest.CaptureFixture[str]) -> None:
+    runpy.run_module("dagster_hello_world.automation", run_name="__main__")
+    assert capsys.readouterr().out.splitlines() == [
+        "weather_job.name = 'weather_job'",
+        "weather_schedule.name = 'weather_schedule'",
+        "cities_csv_sensor.name = 'cities_csv_sensor'",
+    ]
