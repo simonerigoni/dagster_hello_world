@@ -2,15 +2,15 @@
 #
 # python -m dagster_hello_world.assets
 
-import base64
-import io
 import warnings
+from datetime import UTC, datetime
 
 import dagster as dg
 import duckdb
 from matplotlib.figure import Figure
 
 from dagster_hello_world import config
+from dagster_hello_world.dashboard import png_data_uri, render_dashboard
 from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource
 
 # The single-run backfill policy of raw_weather is still marked as beta.
@@ -130,10 +130,7 @@ def _temperature_chart(rows: list[tuple]) -> str:
     axes.set_ylabel("Temperature (°C)")
     axes.set_title("Average, minimum and maximum temperature per city")
     figure.tight_layout()
-    image = io.BytesIO()
-    figure.savefig(image, format="png")
-    encoded = base64.b64encode(image.getvalue()).decode("ascii")
-    return f"![temperatures](data:image/png;base64,{encoded})"
+    return f"![temperatures]({png_data_uri(figure)})"
 
 
 @dg.asset(deps=[daily_weather, city_facts], group_name=config.GROUP_NAME, kinds={"duckdb", "sql"})
@@ -168,8 +165,33 @@ def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
     return dg.MaterializeResult(metadata=metadata)
 
 
+@dg.asset(
+    deps=[city_summary, daily_weather],
+    group_name=config.GROUP_NAME,
+    kinds={"duckdb", "html"},
+)
+def weather_dashboard(database: DuckDBResource) -> dg.MaterializeResult:
+    """A static HTML report with the city table and a temperature chart per city."""
+    with database.connect() as connection:
+        summary = connection.execute(
+            "SELECT city, country, population, elevation, days, temperature_min, "
+            "temperature_max, temperature_avg, precipitation_total FROM city_summary ORDER BY city"
+        ).fetchall()
+        daily = connection.execute(
+            "SELECT city, day, temperature_max, temperature_min, temperature_avg "
+            "FROM daily_weather ORDER BY city, day"
+        ).fetchall()
+        metadata = _table_metadata(connection, "city_summary")
+    generated_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    config.DASHBOARD_PATH.parent.mkdir(parents=True, exist_ok=True)
+    config.DASHBOARD_PATH.write_text(render_dashboard(summary, daily, generated_at), "utf-8")
+    # The row count and the preview are the ones of city_summary, which is what the page shows
+    metadata["path"] = dg.MetadataValue.path(str(config.DASHBOARD_PATH))
+    return dg.MaterializeResult(metadata=metadata)
+
+
 if __name__ == "__main__":
     # Each asset with the assets it depends on
-    for asset in [cities, city_facts, raw_weather, daily_weather, city_summary]:
+    for asset in [cities, city_facts, raw_weather, daily_weather, city_summary, weather_dashboard]:
         keys = sorted(key.to_user_string() for key in asset.asset_deps[asset.key])
         print(f"{asset.key.to_user_string()} depends on: {', '.join(keys) or 'nothing'}")

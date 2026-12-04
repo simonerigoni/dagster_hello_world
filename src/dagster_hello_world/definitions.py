@@ -9,13 +9,20 @@ import dagster as dg
 
 from dagster_hello_world import config
 from dagster_hello_world.alerts import run_failure_alert
-from dagster_hello_world.assets import cities, city_facts, city_summary, daily_weather, raw_weather
+from dagster_hello_world.assets import (
+    cities,
+    city_facts,
+    city_summary,
+    daily_weather,
+    raw_weather,
+    weather_dashboard,
+)
 from dagster_hello_world.automation import cities_csv_sensor, weather_job, weather_schedule
 from dagster_hello_world.checks import all_checks
 from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource
 
 defs = dg.Definitions(
-    assets=[cities, city_facts, raw_weather, daily_weather, city_summary],
+    assets=[cities, city_facts, raw_weather, daily_weather, city_summary, weather_dashboard],
     asset_checks=all_checks,
     jobs=[weather_job],
     schedules=[weather_schedule],
