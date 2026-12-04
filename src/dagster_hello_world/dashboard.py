@@ -4,6 +4,7 @@
 
 import base64
 import io
+from collections.abc import Sequence
 from datetime import date
 from html import escape
 
@@ -29,8 +30,8 @@ table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid #ddd; padding: 0.4rem 0.6rem; text-align: right; }
 th:nth-child(-n+2), td:nth-child(-n+2) { text-align: left; }
 th { background: #f3f3f3; }
-.charts { display: flex; flex-wrap: wrap; gap: 1rem; }
-.charts img { max-width: 100%; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }
+.charts img { width: 100%; }
 footer { color: #777; margin-top: 2rem; font-size: 0.85rem; }
 """
 
@@ -42,8 +43,11 @@ def png_data_uri(figure: Figure) -> str:
     return "data:image/png;base64," + base64.b64encode(image.getvalue()).decode("ascii")
 
 
-def city_chart(city: str, days: list[tuple[date, float, float, float]]) -> str:
-    """Draw the average temperature of a city per day, between its lowest and highest."""
+def city_chart(city: str, days: Sequence[tuple]) -> str:
+    """Draw the average temperature of a city per day, between its lowest and highest.
+
+    days has the day, the maximum, the minimum and the average of every day, all filled in.
+    """
     day, highest, lowest, average = zip(*days, strict=True)
     # Figure is used instead of pyplot, so no window or global state is involved
     figure = Figure(figsize=(6, 3))
@@ -69,11 +73,7 @@ def _cell(value: object) -> str:
     return f"<td>{escape(text)}</td>"
 
 
-def render_dashboard(
-    summary: list[tuple],
-    daily: list[tuple[str, date, float | None, float | None, float | None]],
-    generated_at: str,
-) -> str:
+def render_dashboard(summary: Sequence[tuple], daily: Sequence[tuple], generated_at: str) -> str:
     """The whole page: the summary table, then the temperature chart of each city.
 
     summary has the columns of city_summary, daily has city, day, maximum, minimum, average.
