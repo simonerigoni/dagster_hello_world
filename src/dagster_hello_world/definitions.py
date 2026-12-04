@@ -1,0 +1,34 @@
+# Definitions
+#
+# python -m dagster_hello_world.definitions
+#
+# `dagster dev` and `dagster definitions validate` load `defs` from this module,
+# see [tool.dagster] in pyproject.toml.
+
+import dagster as dg
+
+from dagster_hello_world import config
+from dagster_hello_world.assets import cities, city_summary, daily_weather, raw_weather
+from dagster_hello_world.automation import cities_csv_sensor, weather_job, weather_schedule
+from dagster_hello_world.checks import all_checks
+from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource
+
+defs = dg.Definitions(
+    assets=[cities, raw_weather, daily_weather, city_summary],
+    asset_checks=all_checks,
+    jobs=[weather_job],
+    schedules=[weather_schedule],
+    sensors=[cities_csv_sensor],
+    resources={
+        "database": DuckDBResource(path=str(config.DUCKDB_PATH)),
+        "open_meteo": OpenMeteoResource(url=config.OPEN_METEO_URL),
+    },
+)
+
+if __name__ == "__main__":
+    asset_graph = defs.resolve_asset_graph()
+    print(f"assets = {sorted(key.to_user_string() for key in asset_graph.get_all_asset_keys())}")
+    print(f"checks = {sorted(key.name for key in asset_graph.asset_check_keys)}")
+    print(f"jobs = {[weather_job.name]}")
+    print(f"schedules = {[weather_schedule.name]}")
+    print(f"sensors = {[cities_csv_sensor.name]}")

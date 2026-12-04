@@ -1,0 +1,27 @@
+# Files, directories or patterns that should be excluded from Git tracking
+
+# Temp stuff, for example the local DuckDB database and the Dagster home
+temp/
+
+# Local settings, copy .env.example to .env
+.env
+
+# Virtual enviroment
+.venv/
+
+# Python compiled files
+__pycache__/
+*.pyc
+
+# Local DuckDB database
+*.duckdb
+
+# Pytest cache
+.pytest_cache/
+
+# Ruff cache
+.ruff_cache/
+
+# pytest-cov stuff
+.coverage
+.tmp_dagster_home_*/
