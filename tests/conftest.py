@@ -1,16 +1,17 @@
 """Fixtures shared by the tests. None of them needs the internet or the real DuckDB file."""
 
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
 import dagster as dg
 import pytest
 
-from dagster_hello_world.assets import cities, city_summary, daily_weather, raw_weather
+from dagster_hello_world.assets import cities, city_facts, city_summary, daily_weather, raw_weather
 from dagster_hello_world.checks import all_checks
-from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, Weather
+from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource, Weather
 
-ASSETS = [cities, raw_weather, daily_weather, city_summary]
+ASSETS = [cities, city_facts, raw_weather, daily_weather, city_summary]
 
 
 class FakeOpenMeteo(OpenMeteoResource):
@@ -43,17 +44,38 @@ def cities_csv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
+def sqlite(tmp_path: Path) -> SQLiteResource:
+    """Population and elevation of the two test cities."""
+    path = tmp_path / "city_facts.sqlite"
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "CREATE TABLE city_facts (city TEXT, country TEXT, population INTEGER, elevation INTEGER)"
+    )
+    connection.executemany(
+        "INSERT INTO city_facts VALUES (?, ?, ?, ?)",
+        [("Alpha", "Italy", 100_000, 50), ("Beta", "Norway", 200_000, 15)],
+    )
+    connection.commit()
+    connection.close()
+    return SQLiteResource(path=str(path))
+
+
+@pytest.fixture
 def materialize_weather(
-    database: DuckDBResource, cities_csv: Path
+    database: DuckDBResource, cities_csv: Path, sqlite: SQLiteResource
 ) -> Callable[..., dg.ExecuteInProcessResult]:
-    """Materialize the four assets and their checks for one day, or for a range with `last_day`."""
+    """Materialize the assets and their checks for one day, or for a range with `last_day`."""
 
     def materialize(
         first_day: str = "2026-11-02",
         last_day: str | None = None,
         open_meteo: OpenMeteoResource | None = None,
     ) -> dg.ExecuteInProcessResult:
-        resources = {"database": database, "open_meteo": open_meteo or FakeOpenMeteo()}
+        resources = {
+            "database": database,
+            "sqlite": sqlite,
+            "open_meteo": open_meteo or FakeOpenMeteo(),
+        }
         if last_day is None:
             return dg.materialize(
                 [*ASSETS, *all_checks], partition_key=first_day, resources=resources

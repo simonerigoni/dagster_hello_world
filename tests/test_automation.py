@@ -12,7 +12,7 @@ import pytest
 from dagster_hello_world import config
 from dagster_hello_world.automation import cities_csv_sensor
 from dagster_hello_world.definitions import defs
-from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource
+from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource
 from tests.conftest import FakeOpenMeteo
 
 Materialize = Callable[..., dg.ExecuteInProcessResult]
@@ -28,18 +28,23 @@ def test_resources_use_the_config() -> None:
     database = resources["database"]
     assert isinstance(database, DuckDBResource)
     assert database.path == str(config.DUCKDB_PATH)
+    sqlite = resources["sqlite"]
+    assert isinstance(sqlite, SQLiteResource)
+    assert sqlite.path == str(config.SQLITE_PATH)
     open_meteo = resources["open_meteo"]
     assert isinstance(open_meteo, OpenMeteoResource)
     assert open_meteo.url == config.OPEN_METEO_URL
 
 
-def test_job_runs_the_assets_and_the_checks(database: DuckDBResource, cities_csv: Path) -> None:
-    # The same definitions as the real ones, but with the fake API
+def test_job_runs_the_assets_and_the_checks(
+    database: DuckDBResource, cities_csv: Path, sqlite: SQLiteResource
+) -> None:
+    # The same definitions as the real ones, but with the fake API and the test SQLite file
     fake_defs = dg.Definitions(
         assets=defs.assets,
         asset_checks=defs.asset_checks,
         jobs=defs.jobs,
-        resources={"database": database, "open_meteo": FakeOpenMeteo()},
+        resources={"database": database, "sqlite": sqlite, "open_meteo": FakeOpenMeteo()},
     )
     result = fake_defs.resolve_job_def("weather_job").execute_in_process(partition_key="2026-11-02")
     assert result.success
@@ -48,14 +53,22 @@ def test_job_runs_the_assets_and_the_checks(database: DuckDBResource, cities_csv
         for event in result.get_asset_materialization_events()
         if event.asset_key
     }
-    assert materialized == {"cities", "raw_weather", "daily_weather", "city_summary"}
-    assert len(result.get_asset_check_evaluations()) == 2
+    assert materialized == {"cities", "city_facts", "raw_weather", "daily_weather", "city_summary"}
+    assert len(result.get_asset_check_evaluations()) == 3
 
 
 def test_weather_job_runs_steps_in_one_process() -> None:
     """DuckDB allows one writer, so the steps of a run must not start in parallel."""
     job = defs.resolve_job_def("weather_job")
     assert job.executor_def is dg.in_process_executor
+
+
+def test_definitions_use_the_in_process_executor() -> None:
+    """cities and city_facts both write to DuckDB and can start together, including from
+    `dagster asset materialize` and from Materialize in the UI, which use the implicit job."""
+    assert defs.executor is dg.in_process_executor
+    implicit_job = defs.resolve_implicit_global_asset_job_def()
+    assert implicit_job.executor_def is dg.in_process_executor
 
 
 def test_only_one_weather_job_run_can_use_the_database_at_a_time() -> None:
@@ -127,8 +140,8 @@ def test_sensor_starts_a_new_run_when_the_file_changes(cities_csv: Path) -> None
 def test_python_dash_m_prints_the_definitions(capsys: pytest.CaptureFixture[str]) -> None:
     runpy.run_module("dagster_hello_world.definitions", run_name="__main__")
     assert capsys.readouterr().out.splitlines() == [
-        "assets = ['cities', 'city_summary', 'daily_weather', 'raw_weather']",
-        "checks = ['every_city_present', 'no_null_temperatures']",
+        "assets = ['cities', 'city_facts', 'city_summary', 'daily_weather', 'raw_weather']",
+        "checks = ['every_city_has_facts', 'every_city_present', 'no_null_temperatures']",
         "jobs = ['weather_job']",
         "schedules = ['weather_schedule']",
         "sensors = ['cities_csv_sensor']",

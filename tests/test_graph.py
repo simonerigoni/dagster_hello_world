@@ -17,10 +17,11 @@ def test_assign_columns_puts_a_node_right_of_its_furthest_parent() -> None:
     assert assign_columns(["a", "b", "c"], edges) == {"a": 0, "b": 1, "c": 2}
 
 
-def test_load_graph_describes_the_four_assets() -> None:
+def test_load_graph_describes_the_five_assets() -> None:
     nodes, edges = load_graph()
     assert nodes == {
         "cities": "",
+        "city_facts": "1 check",
         "raw_weather": "daily partitions",
         "daily_weather": "2 checks",
         "city_summary": "",
@@ -28,6 +29,7 @@ def test_load_graph_describes_the_four_assets() -> None:
     assert edges == [
         ("cities", "daily_weather"),
         ("cities", "raw_weather"),
+        ("city_facts", "city_summary"),
         ("daily_weather", "city_summary"),
         ("raw_weather", "daily_weather"),
     ]
