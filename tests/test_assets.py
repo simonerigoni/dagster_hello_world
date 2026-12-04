@@ -5,13 +5,14 @@ import runpy
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 
 import dagster as dg
 import pytest
 
 from dagster_hello_world import config
-from dagster_hello_world.assets import cities
+from dagster_hello_world.assets import cities, city_summary, raw_weather
 from dagster_hello_world.resources import DuckDBResource
 
 Materialize = Callable[..., dg.ExecuteInProcessResult]
@@ -167,6 +168,23 @@ def test_dashboard_is_replaced_when_the_assets_run_again(
     first = dashboard_path.read_text(encoding="utf-8")
     materialize_weather("2026-11-02", "2026-11-04")
     assert dashboard_path.read_text(encoding="utf-8") != first
+
+
+def freshness_policy(asset: dg.AssetsDefinition) -> dg.FreshnessPolicy | None:
+    return asset.specs_by_key[asset.key].freshness_policy
+
+
+def test_raw_weather_and_city_summary_must_be_fresh() -> None:
+    """A missed daily run warns after a day and an hour, two missed runs fail."""
+    expected = dg.FreshnessPolicy.time_window(
+        fail_window=timedelta(hours=48), warn_window=timedelta(hours=25)
+    )
+    assert freshness_policy(raw_weather) == expected
+    assert freshness_policy(city_summary) == expected
+
+
+def test_the_other_assets_have_no_freshness_policy() -> None:
+    assert freshness_policy(cities) is None
 
 
 def test_assets_are_in_the_weather_group() -> None:

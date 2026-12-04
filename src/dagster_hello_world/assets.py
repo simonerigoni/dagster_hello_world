@@ -3,7 +3,7 @@
 # python -m dagster_hello_world.assets
 
 import warnings
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import dagster as dg
 import duckdb
@@ -19,6 +19,15 @@ warnings.filterwarnings("ignore", category=dg.BetaWarning, message=".*backfill_p
 
 # One partition per day, from the first day to yesterday
 daily_partitions = dg.DailyPartitionsDefinition(start_date=config.FIRST_PARTITION_DATE)
+
+
+# The schedule runs every 24 hours, so a normal run never warns. One missed day warns (25 hours,
+# a day plus an hour for a late run) and two missed days fail. Dagster evaluates it by itself in
+# its daemon, which `dagster dev` starts, so no check or sensor is needed.
+# raw_weather counts any partition, so a backfill of old days also makes it fresh.
+daily_freshness = dg.FreshnessPolicy.time_window(
+    fail_window=timedelta(hours=48), warn_window=timedelta(hours=25)
+)
 
 
 def _table_metadata(connection: duckdb.DuckDBPyConnection, table: str) -> dict:
@@ -70,6 +79,7 @@ def city_facts(database: DuckDBResource, sqlite: SQLiteResource) -> dg.Materiali
     backfill_policy=dg.BackfillPolicy.single_run(),
     group_name=config.GROUP_NAME,
     kinds={"api", "duckdb"},
+    freshness_policy=daily_freshness,
 )
 def raw_weather(
     context: dg.AssetExecutionContext, database: DuckDBResource, open_meteo: OpenMeteoResource
@@ -133,7 +143,12 @@ def _temperature_chart(rows: list[tuple]) -> str:
     return f"![temperatures]({png_data_uri(figure)})"
 
 
-@dg.asset(deps=[daily_weather, city_facts], group_name=config.GROUP_NAME, kinds={"duckdb", "sql"})
+@dg.asset(
+    deps=[daily_weather, city_facts],
+    group_name=config.GROUP_NAME,
+    kinds={"duckdb", "sql"},
+    freshness_policy=daily_freshness,
+)
 def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
     """The temperatures, the rain, the population and the elevation of every city, with a chart."""
     with database.connect() as connection:
