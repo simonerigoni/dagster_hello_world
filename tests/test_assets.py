@@ -1,4 +1,4 @@
-"""Tests of the four assets, run against a temporary DuckDB file and a fake API."""
+"""Tests of the assets, run against a temporary DuckDB file, a SQLite file and a fake API."""
 
 import csv
 import runpy
@@ -91,23 +91,37 @@ def test_daily_weather_adds_the_country_and_the_average(
     ]
 
 
+def test_city_facts_copies_the_sqlite_table(
+    materialize_weather: Materialize, database: DuckDBResource
+) -> None:
+    result = materialize_weather()
+    assert query(
+        database,
+        "SELECT city, country, population, elevation FROM city_facts ORDER BY city",
+    ) == [
+        ("Alpha", "Italy", 100_000, 50),
+        ("Beta", "Norway", 200_000, 15),
+    ]
+    assert metadata_of(result, "city_facts")["row_count"] == 2
+
+
 def test_city_summary_has_one_row_per_city(
     materialize_weather: Materialize, database: DuckDBResource
 ) -> None:
     materialize_weather("2026-11-02", "2026-11-03")
     assert query(
         database,
-        "SELECT city, days, temperature_min, temperature_max, temperature_avg, "
-        "precipitation_total FROM city_summary ORDER BY city",
+        "SELECT city, days, population, elevation, temperature_min, temperature_max, "
+        "temperature_avg, precipitation_total FROM city_summary ORDER BY city",
     ) == [
-        ("Alpha", 2, 10.0, 20.0, 15.0, 2.0),
-        ("Beta", 2, 15.0, 30.0, 22.5, 2.0),
+        ("Alpha", 2, 100_000, 50, 10.0, 20.0, 15.0, 2.0),
+        ("Beta", 2, 200_000, 15, 15.0, 30.0, 22.5, 2.0),
     ]
 
 
 def test_every_asset_reports_the_row_count_and_a_preview(materialize_weather: Materialize) -> None:
     result = materialize_weather()
-    for asset in ["cities", "raw_weather", "daily_weather", "city_summary"]:
+    for asset in ["cities", "city_facts", "raw_weather", "daily_weather", "city_summary"]:
         metadata = metadata_of(result, asset)
         assert metadata["row_count"] == 2
         assert metadata["preview"].startswith("| ")
@@ -127,9 +141,10 @@ def test_python_dash_m_prints_the_assets(capsys: pytest.CaptureFixture[str]) -> 
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         "cities depends on: nothing",
+        "city_facts depends on: nothing",
         "raw_weather depends on: cities",
         "daily_weather depends on: cities, raw_weather",
-        "city_summary depends on: daily_weather",
+        "city_summary depends on: city_facts, daily_weather",
     ]
 
 

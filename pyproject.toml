@@ -1,7 +1,7 @@
 [project]
 name = "dagster-hello-world"
 version = "0.1.0"
-description = "A simple Dagster Hello World with Open-Meteo weather data, a CSV file and DuckDB"
+description = "A simple Dagster Hello World with Open-Meteo weather data, a CSV file, a SQLite file and DuckDB"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE.md"]

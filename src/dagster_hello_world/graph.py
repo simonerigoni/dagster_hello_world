@@ -27,7 +27,7 @@ def load_graph() -> tuple[dict[str, str], list[tuple[str, str]]]:
         if asset.partitions_def:
             details.append("daily partitions")
         if checks:
-            details.append(f"{checks} checks")
+            details.append("1 check" if checks == 1 else f"{checks} checks")
         nodes[name] = ", ".join(details)
         edges.extend((parent.to_user_string(), name) for parent in asset.parent_keys)
     return nodes, sorted(edges)
@@ -45,19 +45,20 @@ def assign_columns(names: list[str], edges: list[tuple[str, str]]) -> dict[str, 
 def draw(nodes: dict[str, str], edges: list[tuple[str, str]], path: Path) -> None:
     """Draw the nodes as boxes from left to right, with an arrow for every dependency."""
     column = assign_columns(list(nodes), edges)
-    # Nodes in the same column are stacked, so the graph also works with more assets
+    # Nodes in the same column are stacked in name order, so the picture stays stable
     next_row: dict[int, int] = {}
     position = {}
-    for name in nodes:
+    for name in sorted(nodes, key=lambda item: (column[item], item)):
         row = next_row.get(column[name], 0)
         next_row[column[name]] = row + 1
         position[name] = (column[name], -row)
 
-    figure = Figure(figsize=(11, 2.4))
+    figure = Figure(figsize=(11, 3.0))
     axes = figure.subplots()
     axes.axis("off")
     axes.set_xlim(-0.6, max(column.values()) + 0.6)
-    axes.set_ylim(-max(next_row.values()) + 0.3, 0.7)
+    # Extra room at the top and the bottom, so the curved arrows stay inside the picture
+    axes.set_ylim(-max(next_row.values()) + 0.15, 1.0)
     boxes = {}
     for name, details in nodes.items():
         color = PARTITIONED_COLOR if "partitions" in details else OTHER_COLOR

@@ -4,7 +4,7 @@
 
 import dagster as dg
 
-from dagster_hello_world.assets import daily_weather
+from dagster_hello_world.assets import cities, city_facts, daily_weather
 from dagster_hello_world.resources import DuckDBResource
 
 
@@ -32,7 +32,18 @@ def every_city_present(database: DuckDBResource) -> dg.AssetCheckResult:
     return dg.AssetCheckResult(passed=not missing, metadata={"missing_cities": ", ".join(missing)})
 
 
-all_checks = [no_null_temperatures, every_city_present]
+@dg.asset_check(asset=city_facts, additional_deps=[cities])
+def every_city_has_facts(database: DuckDBResource) -> dg.AssetCheckResult:
+    """Every city of cities.csv has a row in city_facts."""
+    with database.connect() as connection:
+        rows = connection.execute(
+            "SELECT name FROM cities WHERE name NOT IN (SELECT city FROM city_facts) ORDER BY name"
+        ).fetchall()
+    missing = [name for (name,) in rows]
+    return dg.AssetCheckResult(passed=not missing, metadata={"missing_cities": ", ".join(missing)})
+
+
+all_checks = [no_null_temperatures, every_city_present, every_city_has_facts]
 
 if __name__ == "__main__":
     for check in all_checks:

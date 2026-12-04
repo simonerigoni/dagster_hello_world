@@ -11,7 +11,7 @@ import duckdb
 from matplotlib.figure import Figure
 
 from dagster_hello_world import config
-from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource
+from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource
 
 # The single-run backfill policy of raw_weather is still marked as beta.
 # Filter it here, so dagster dev and the worker processes stay quiet too.
@@ -45,6 +45,22 @@ def cities(database: DuckDBResource) -> dg.MaterializeResult:
             "CREATE OR REPLACE TABLE cities AS SELECT * FROM read_csv(?)", [str(config.CITIES_CSV)]
         )
         return dg.MaterializeResult(metadata=_table_metadata(connection, "cities"))
+
+
+@dg.asset(group_name=config.GROUP_NAME, kinds={"sqlite", "duckdb"})
+def city_facts(database: DuckDBResource, sqlite: SQLiteResource) -> dg.MaterializeResult:
+    """The population and the elevation of every city, copied from data/city_facts.sqlite."""
+    with sqlite.connect() as source:
+        rows = source.execute(
+            "SELECT city, country, population, elevation FROM city_facts ORDER BY city"
+        ).fetchall()
+    with database.connect() as connection:
+        connection.execute(
+            "CREATE OR REPLACE TABLE city_facts ("
+            "city VARCHAR, country VARCHAR, population INTEGER, elevation INTEGER)"
+        )
+        connection.executemany("INSERT INTO city_facts VALUES (?, ?, ?, ?)", rows)
+        return dg.MaterializeResult(metadata=_table_metadata(connection, "city_facts"))
 
 
 @dg.asset(
@@ -120,23 +136,27 @@ def _temperature_chart(rows: list[tuple]) -> str:
     return f"![temperatures](data:image/png;base64,{encoded})"
 
 
-@dg.asset(deps=[daily_weather], group_name=config.GROUP_NAME, kinds={"duckdb", "sql"})
+@dg.asset(deps=[daily_weather, city_facts], group_name=config.GROUP_NAME, kinds={"duckdb", "sql"})
 def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
-    """The temperatures and the rain of every city over all the days, with a chart."""
+    """The temperatures, the rain, the population and the elevation of every city, with a chart."""
     with database.connect() as connection:
         connection.execute("""
             CREATE OR REPLACE TABLE city_summary AS
             SELECT
-                city,
-                country,
+                daily_weather.city,
+                daily_weather.country,
+                city_facts.population,
+                city_facts.elevation,
                 count(*) AS days,
                 min(temperature_min) AS temperature_min,
                 max(temperature_max) AS temperature_max,
                 round(avg(temperature_avg), 1) AS temperature_avg,
                 round(sum(precipitation), 1) AS precipitation_total
             FROM daily_weather
-            GROUP BY city, country
-            ORDER BY city
+            LEFT JOIN city_facts ON city_facts.city = daily_weather.city
+            GROUP BY daily_weather.city, daily_weather.country,
+                     city_facts.population, city_facts.elevation
+            ORDER BY daily_weather.city
         """)
         # A city without temperatures cannot be drawn. The no_null_temperatures check reports it
         chart_rows = connection.execute(
@@ -150,6 +170,6 @@ def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
 
 if __name__ == "__main__":
     # Each asset with the assets it depends on
-    for asset in [cities, raw_weather, daily_weather, city_summary]:
+    for asset in [cities, city_facts, raw_weather, daily_weather, city_summary]:
         keys = sorted(key.to_user_string() for key in asset.asset_deps[asset.key])
         print(f"{asset.key.to_user_string()} depends on: {', '.join(keys) or 'nothing'}")

@@ -36,6 +36,8 @@ if not os.getenv("ENV"):
 ENV = os.getenv("ENV", "local")
 # Relative paths are relative to the project folder. Absolute paths are used as they are.
 DUCKDB_PATH = ROOT / os.getenv("DUCKDB_PATH", "temp/dagster_hello_world.duckdb")
+# Committed source file with city population and elevation. Tests can point it elsewhere.
+SQLITE_PATH = ROOT / os.getenv("SQLITE_PATH", "data/city_facts.sqlite")
 OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://archive-api.open-meteo.com/v1/archive")
 
 # The daily values asked to Open-Meteo. The order is the one of the Weather named tuple.
@@ -55,6 +57,7 @@ if __name__ == "__main__":
     print(f"{ASSET_GRAPH_PNG = }")
     print(f"{ENV = }")
     print(f"{DUCKDB_PATH = }")
+    print(f"{SQLITE_PATH = }")
     print(f"{OPEN_METEO_URL = }")
     print(f"{DAILY_VARIABLES = }")
     print(f"{FIRST_PARTITION_DATE = }")
