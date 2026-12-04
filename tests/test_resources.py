@@ -1,15 +1,16 @@
-"""Unit tests of the DuckDB and Open-Meteo resources."""
+"""Unit tests of the DuckDB, SQLite and Open-Meteo resources."""
 
 import io
 import json
 import runpy
+import sqlite3
 import urllib.request
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, Weather
+from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource, Weather
 
 
 def test_duckdb_connect_creates_the_folder_and_the_file(tmp_path: Path) -> None:
@@ -44,6 +45,31 @@ def fake_urlopen(payload: dict, requested: list[str]):
         return io.BytesIO(json.dumps(payload).encode("utf-8"))
 
     return urlopen
+
+
+def write_numbers_sqlite(path: Path) -> None:
+    connection = sqlite3.connect(path)
+    connection.execute("CREATE TABLE numbers (n INTEGER)")
+    connection.execute("INSERT INTO numbers VALUES (1)")
+    connection.commit()
+    connection.close()
+
+
+def test_sqlite_connect_reads_the_file(tmp_path: Path) -> None:
+    database = tmp_path / "city_facts.sqlite"
+    write_numbers_sqlite(database)
+    with SQLiteResource(path=str(database)).connect() as connection:
+        assert connection.execute("SELECT n FROM numbers").fetchall() == [(1,)]
+
+
+def test_sqlite_connect_closes_the_connection(tmp_path: Path) -> None:
+    database = tmp_path / "city_facts.sqlite"
+    write_numbers_sqlite(database)
+    resource = SQLiteResource(path=str(database))
+    with resource.connect() as connection:
+        pass
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        connection.execute("SELECT 1")
 
 
 def test_fetch_day_asks_for_one_day_and_reads_the_values(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,3 +133,4 @@ def test_python_dash_m_fetches_one_day(
 
     output = capsys.readouterr().out
     assert "Weather(temperature_max=6.3, temperature_min=1.0, precipitation=0.1)" in output
+    assert "Groningen" in output
