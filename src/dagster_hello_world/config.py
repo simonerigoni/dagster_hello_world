@@ -38,7 +38,11 @@ ENV = os.getenv("ENV", "local")
 DUCKDB_PATH = ROOT / os.getenv("DUCKDB_PATH", "temp/dagster_hello_world.duckdb")
 # Committed source file with city population and elevation. Tests can point it elsewhere.
 SQLITE_PATH = ROOT / os.getenv("SQLITE_PATH", "data/city_facts.sqlite")
+# The static HTML report written by the weather_dashboard asset. Ignored by Git.
+DASHBOARD_PATH = ROOT / os.getenv("DASHBOARD_PATH", "output/weather_dashboard.html")
 OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://archive-api.open-meteo.com/v1/archive")
+# Optional. When set, failed runs are also POSTed to this URL. It may contain a secret token.
+ALERT_WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "")
 
 # The daily values asked to Open-Meteo. The order is the one of the Weather named tuple.
 DAILY_VARIABLES = ["temperature_2m_max", "temperature_2m_min", "precipitation_sum"]
@@ -58,7 +62,10 @@ if __name__ == "__main__":
     print(f"{ENV = }")
     print(f"{DUCKDB_PATH = }")
     print(f"{SQLITE_PATH = }")
+    print(f"{DASHBOARD_PATH = }")
     print(f"{OPEN_METEO_URL = }")
+    # Never print the URL itself: webhook URLs usually contain a secret token
+    print(f"ALERT_WEBHOOK_URL is set = {bool(ALERT_WEBHOOK_URL)}")
     print(f"{DAILY_VARIABLES = }")
     print(f"{FIRST_PARTITION_DATE = }")
     print(f"{GROUP_NAME = }")

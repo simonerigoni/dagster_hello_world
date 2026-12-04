@@ -13,6 +13,9 @@ temp/
 __pycache__/
 *.pyc
 
+# Generated HTML report of the weather_dashboard asset
+output/
+
 # Local DuckDB database
 *.duckdb
 

@@ -19,7 +19,9 @@ CONSTANTS = [
     "ENV",
     "DUCKDB_PATH",
     "SQLITE_PATH",
+    "DASHBOARD_PATH",
     "OPEN_METEO_URL",
+    "ALERT_WEBHOOK_URL",
     "DAILY_VARIABLES",
     "FIRST_PARTITION_DATE",
     "GROUP_NAME",
@@ -67,9 +69,36 @@ def test_sqlite_path_is_the_committed_source_file_by_default() -> None:
     assert config.SQLITE_PATH == config.DATA / "city_facts.sqlite"
 
 
+def test_webhook_url_is_empty_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No alerts are sent unless ALERT_WEBHOOK_URL is set."""
+    monkeypatch.delenv("ALERT_WEBHOOK_URL", raising=False)
+    assert runpy.run_module("dagster_hello_world.config")["ALERT_WEBHOOK_URL"] == ""
+
+
+def test_dashboard_path_is_inside_the_project_by_default() -> None:
+    assert config.DASHBOARD_PATH.is_absolute()
+    assert config.ROOT in config.DASHBOARD_PATH.parents
+
+
 def test_python_dash_m_prints_constants(capsys: pytest.CaptureFixture[str]) -> None:
     """python -m dagster_hello_world.config prints each constant's name and value."""
     runpy.run_module("dagster_hello_world.config", run_name="__main__")
     lines = capsys.readouterr().out.splitlines()
-    expected = [f"{name} = {getattr(config, name)!r}" for name in CONSTANTS]
+    # The webhook URL can contain a secret token, so only whether it is set is printed
+    expected = [
+        f"ALERT_WEBHOOK_URL is set = {bool(config.ALERT_WEBHOOK_URL)}"
+        if name == "ALERT_WEBHOOK_URL"
+        else f"{name} = {getattr(config, name)!r}"
+        for name in CONSTANTS
+    ]
     assert lines == expected
+
+
+def test_python_dash_m_does_not_print_the_webhook_url(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://hooks.example.com/secret-token")
+    runpy.run_module("dagster_hello_world.config", run_name="__main__")
+    output = capsys.readouterr().out
+    assert "ALERT_WEBHOOK_URL is set = True" in output
+    assert "secret-token" not in output
