@@ -30,3 +30,6 @@ Overview of the status of the tasks of this project.
 - [x] Asset graph picture
 - [x] Use uv and pre-commit
 - [x] Add CI
+- [x] Freshness policy on `raw_weather` and `city_summary`
+- [x] Run failure sensor `run_failure_alert` with an optional webhook
+- [x] `weather_dashboard` asset with a static HTML report
