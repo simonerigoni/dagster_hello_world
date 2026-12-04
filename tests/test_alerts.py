@@ -1,5 +1,6 @@
 """Tests of the run failure alert: it always logs, and only posts when a webhook URL is set."""
 
+import http.client
 import io
 import json
 import runpy
@@ -69,6 +70,8 @@ def test_post_alert_sends_the_payload_as_json(monkeypatch: pytest.MonkeyPatch) -
         (urllib.error.URLError("no route"), "URLError"),
         (TimeoutError("too slow"), "TimeoutError"),
         (ValueError(f"unknown url type: {URL}"), "ValueError"),
+        # Not an OSError: what http.client raises when the server sends something that is not HTTP
+        (http.client.BadStatusLine("garbage"), "BadStatusLine"),
     ],
 )
 def test_post_alert_returns_the_reason_instead_of_raising(
@@ -132,7 +135,7 @@ def test_a_failing_webhook_is_logged_and_does_not_crash_the_sensor(
     assert "secret-token" not in logs
 
 
-def test_the_sensor_is_on_by_default_and_watches_every_job() -> None:
+def test_the_sensor_is_on_by_default() -> None:
     """It only logs, and posts when the webhook is set, so it is safe to start on."""
     assert run_failure_alert.default_status == dg.DefaultSensorStatus.RUNNING
 

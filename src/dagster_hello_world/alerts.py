@@ -21,7 +21,9 @@ def post_alert(url: str, payload: dict) -> str | None:
     try:
         with urllib.request.urlopen(request, timeout=10):
             return None
-    except (OSError, ValueError) as error:
+    # Any error: a broken webhook must never break the sensor. Network errors, a bad URL and a
+    # server that does not speak HTTP are different exception types.
+    except Exception as error:
         # Only the type of the error: some messages contain the URL, and it can hold a secret
         return type(error).__name__
 
