@@ -8,6 +8,7 @@
 import dagster as dg
 
 from dagster_hello_world import config
+from dagster_hello_world.alerts import run_failure_alert
 from dagster_hello_world.assets import cities, city_facts, city_summary, daily_weather, raw_weather
 from dagster_hello_world.automation import cities_csv_sensor, weather_job, weather_schedule
 from dagster_hello_world.checks import all_checks
@@ -18,7 +19,7 @@ defs = dg.Definitions(
     asset_checks=all_checks,
     jobs=[weather_job],
     schedules=[weather_schedule],
-    sensors=[cities_csv_sensor],
+    sensors=[cities_csv_sensor, run_failure_alert],
     resources={
         "database": DuckDBResource(path=str(config.DUCKDB_PATH)),
         "sqlite": SQLiteResource(path=str(config.SQLITE_PATH)),
@@ -36,4 +37,4 @@ if __name__ == "__main__":
     print(f"checks = {sorted(key.name for key in asset_graph.asset_check_keys)}")
     print(f"jobs = {[weather_job.name]}")
     print(f"schedules = {[weather_schedule.name]}")
-    print(f"sensors = {[cities_csv_sensor.name]}")
+    print(f"sensors = {[cities_csv_sensor.name, run_failure_alert.name]}")

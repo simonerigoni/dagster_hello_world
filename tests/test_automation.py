@@ -101,6 +101,10 @@ def test_schedule_runs_the_day_before() -> None:
     assert [request.partition_key for request in run_requests] == ["2026-12-02"]
 
 
+def test_failure_alert_is_one_of_the_sensors() -> None:
+    assert defs.resolve_sensor_def("run_failure_alert") is not None
+
+
 def test_sensor_starts_stopped() -> None:
     assert defs.resolve_sensor_def("cities_csv_sensor").default_status == (
         dg.DefaultSensorStatus.STOPPED
@@ -144,7 +148,7 @@ def test_python_dash_m_prints_the_definitions(capsys: pytest.CaptureFixture[str]
         "checks = ['every_city_has_facts', 'every_city_present', 'no_null_temperatures']",
         "jobs = ['weather_job']",
         "schedules = ['weather_schedule']",
-        "sensors = ['cities_csv_sensor']",
+        "sensors = ['cities_csv_sensor', 'run_failure_alert']",
     ]
 
 
