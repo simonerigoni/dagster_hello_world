@@ -4,19 +4,20 @@
 
 ## Introduction
 
-A simple [Dagster](https://dagster.io/) Hello World with real data. It reads a few cities from a CSV file, downloads their daily weather from the free [Open-Meteo](https://open-meteo.com/) API and stores everything in a local [DuckDB](https://duckdb.org/) database, so no server and no API key are needed. It is the Dagster sibling of [dbt_hello_world](https://github.com/simonerigoni/dbt_hello_world): small enough to read in one sitting, but it shows the main features of Dagster. The assets are in the `weather` group:
+A simple [Dagster](https://dagster.io/) Hello World with real data. It reads a few cities from a CSV file, their population and elevation from a SQLite file, downloads their daily weather from the free [Open-Meteo](https://open-meteo.com/) API and stores everything in a local [DuckDB](https://duckdb.org/) database, so no server and no API key are needed. It is the Dagster sibling of [dbt_hello_world](https://github.com/simonerigoni/dbt_hello_world): small enough to read in one sitting, but it shows the main features of Dagster. The assets are in the `weather` group:
 
 - **cities**: loads `data/cities.csv` (`name`, `country`, `latitude` and `longitude`) into DuckDB.
+- **city_facts**: copies `data/city_facts.sqlite` (`city`, `country`, `population` and `elevation`) into DuckDB. The SQLite file is committed, so this source needs no server.
 - **raw_weather**: for every city and every day of a partition, it calls the API and saves the highest and lowest temperature and the rain of the day, unchanged. It has one daily partition per day, starting on 2026-11-01.
 - **daily_weather**: a SQL asset that joins the weather with the cities and adds the average temperature of the day.
-- **city_summary**: a SQL asset with the minimum, maximum and average temperature and the total rain of every city, plus a bar chart that is shown in the Dagster UI.
+- **city_summary**: a SQL asset that joins the weather with the city facts, so it shows the minimum, maximum and average temperature, the total rain, the population and the elevation of every city, plus a bar chart that is shown in the Dagster UI.
 
 The project also shows:
 
 - **Asset graph and metadata**: every asset reports its row count and a preview of its table, and `city_summary` also reports the chart as an image. All of it is visible on the asset in the UI.
-- **Asset checks**: `no_null_temperatures` and `every_city_present` run on `daily_weather` after every run, like the data tests of dbt. The API returns `null` for a day it has no data for, so the first one is a real check, not a decoration.
-- **Partitions and backfills**: `raw_weather` has daily partitions. Select a range of days in the UI to backfill them. DuckDB allows only one writer at a time, so `raw_weather` uses a single-run backfill policy: a backfill is one run that loops over the days instead of many runs that fight for the database file. The job also uses the in-process executor, so the assets and the checks of one run are not started in parallel, and `dagster.yaml` limits `weather_job` to one run at a time, so a backfill and the `cities_csv_sensor` cannot open the file together.
-- **Resources**: `DuckDBResource` opens the database and `OpenMeteoResource` is the only code that talks to the internet. Both are configured from `config.py`, and the tests replace the second one with a fake.
+- **Asset checks**: `no_null_temperatures` and `every_city_present` run on `daily_weather` after every run, like the data tests of dbt, and `every_city_has_facts` runs on `city_facts`. The API returns `null` for a day it has no data for, so the first one is a real check, not a decoration.
+- **Partitions and backfills**: `raw_weather` has daily partitions. Select a range of days in the UI to backfill them. DuckDB allows only one writer at a time, so `raw_weather` uses a single-run backfill policy: a backfill is one run that loops over the days instead of many runs that fight for the database file. The definitions and the job use the in-process executor, so the assets and the checks of one run are not started in parallel (`cities` and `city_facts` can start together, and both write to the file). `dagster.yaml` limits `weather_job` to one run at a time, so a backfill and the `cities_csv_sensor` cannot open the file together.
+- **Resources**: `DuckDBResource` opens the warehouse, `SQLiteResource` reads the city facts and `OpenMeteoResource` is the only code that talks to the internet. They are configured from `config.py`, and the tests replace the API with a fake.
 - **Job and schedule**: `weather_job` builds all the assets and `weather_schedule` runs it every day at 07:00 UTC for the day before.
 - **Sensor**: `cities_csv_sensor` starts the job for the latest day when `data/cities.csv` changes, so a new city gets its weather without any manual run. It remembers the modification time of the file as its cursor.
 
@@ -24,7 +25,7 @@ The schedule and the sensor are stopped by default, so opening the UI never call
 
 ## Software and libraries
 
-This project uses Python 3.15, [uv](https://docs.astral.sh/uv/), `dagster`, `dagster-webserver`, `duckdb`, `matplotlib` for the charts and `python-dotenv` for the local configuration. The API client only uses `urllib` from the standard library. It is a Python package with the `src` layout, built with `uv_build`. Dagster finds the definitions through `[tool.dagster]` in `pyproject.toml`.
+This project uses Python 3.15, [uv](https://docs.astral.sh/uv/), `dagster`, `dagster-webserver`, `duckdb`, `matplotlib` for the charts and `python-dotenv` for the local configuration. The API client only uses `urllib` from the standard library, and the SQLite source only uses `sqlite3`. It is a Python package with the `src` layout, built with `uv_build`. Dagster finds the definitions through `[tool.dagster]` in `pyproject.toml`.
 
 ## Data
 
@@ -46,6 +47,7 @@ The `.env` file is required, unless `ENV` is already set in the environment, lik
 | --- | --- | --- |
 | `ENV` | Name of the environment | `local` |
 | `DUCKDB_PATH` | DuckDB file, relative to the project folder | `temp/dagster_hello_world.duckdb` |
+| `SQLITE_PATH` | SQLite source with city population and elevation | `data/city_facts.sqlite` |
 | `OPEN_METEO_URL` | Open-Meteo API endpoint | `https://archive-api.open-meteo.com/v1/archive` |
 
 There are no secrets in this project. To see the current settings, run `uv run python -m dagster_hello_world.config`.
@@ -75,12 +77,13 @@ It is also possible to run manually the individual tools:
 
 Tests are implemented using `pytest` and coverage is tracked with `pytest-cov`. They need neither the internet nor the `.env` file (the CI sets `ENV=github`):
 
-- `tests/test_resources.py`: the DuckDB file is created and closed, and the API client builds the right request and reads the answer, with `urlopen` replaced by a canned answer
-- `tests/test_assets.py`: the four assets are materialized with Dagster's `materialize` on a temporary DuckDB file and a fake API. It checks the tables, the metadata and the chart, that running a day again replaces it, and that a range of days runs in one run
-- `tests/test_checks.py`: both asset checks pass on good data and fail on missing temperatures and on a city without weather
+- `tests/test_resources.py`: the DuckDB file is created and closed, the SQLite file is read and closed, and the API client builds the right request and reads the answer, with `urlopen` replaced by a canned answer
+- `tests/test_assets.py`: the five assets are materialized with Dagster's `materialize` on a temporary DuckDB file, a temporary SQLite file and a fake API. It checks the tables, the metadata and the chart, that running a day again replaces it, and that a range of days runs in one run
+- `tests/test_checks.py`: the asset checks pass on good data and fail on missing temperatures, on a city without weather and on a city without a `city_facts` row
 - `tests/test_automation.py`: the job, the in-process executor, the one-run-at-a-time database tag, the schedule (every day at 07:00 UTC for the day before), the sensor (new file, same file and changed file) and the loading of the definitions, like `dagster definitions validate`
 - `tests/test_graph.py`: the columns of the asset graph and the picture
 - `tests/test_config.py`: the mandatory `.env`, that the environment wins over the file, and the printed constants
+- `tests/test_seed_city_facts.py`: the seed writes one row per city, replaces an existing file, and refuses a city with no sample values
 
 Every module also has an `if __name__ == "__main__":` block, which is tested too.
 
@@ -122,7 +125,8 @@ Other useful commands:
 | `uv run dagster definitions validate` | Loads the definitions and checks them |
 | `uv run python -m dagster_hello_world.definitions` | Prints the assets, the checks, the job, the schedule and the sensor |
 | `uv run python -m dagster_hello_world.graph` | Draws `images/asset-graph.png` |
-| `uv run python -m dagster_hello_world.resources` | Downloads yesterday's weather of Groningen, to try the API |
+| `uv run python -m dagster_hello_world.resources` | Downloads yesterday's weather of Groningen, to try the API, and prints the city facts |
+| `uv run python -m dagster_hello_world.seed_city_facts` | Recreates `data/city_facts.sqlite` from `cities.csv` and the fixed sample values |
 
 The DuckDB file is `temp/dagster_hello_world.duckdb`, you can open it with the [DuckDB CLI](https://duckdb.org/docs/stable/clients/cli/overview) or from Python, for example `duckdb temp/dagster_hello_world.duckdb "SELECT * FROM city_summary"`. Close it before running Dagster again, because DuckDB allows one writer.
 
@@ -134,13 +138,13 @@ This is the asset graph of the project. The `raw_weather` asset, in blue, has th
 
 This is `city_summary` after a backfill of all the days from 2026-11-01 to 2026-12-02 (32 days):
 
-| City | Country | Days | Min (°C) | Max (°C) | Average (°C) | Rain (mm) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Groningen | Netherlands | 32 | -3.8 | 13.0 | 4.5 | 55.3 |
-| Lisbon | Portugal | 32 | 9.5 | 25.9 | 16.4 | 226.5 |
-| Milan | Italy | 32 | -1.9 | 16.1 | 8.4 | 137.2 |
-| Oslo | Norway | 32 | -9.9 | 9.0 | 0.9 | 28.0 |
-| Zurich | Switzerland | 32 | -2.4 | 14.7 | 5.4 | 184.3 |
+| City | Country | Population | Elevation (m) | Days | Min (°C) | Max (°C) | Average (°C) | Rain (mm) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Groningen | Netherlands | 238,000 | 7 | 32 | -3.8 | 13.0 | 4.5 | 55.3 |
+| Lisbon | Portugal | 567,000 | 2 | 32 | 9.5 | 25.9 | 16.4 | 226.5 |
+| Milan | Italy | 1,372,000 | 120 | 32 | -1.9 | 16.1 | 8.4 | 137.2 |
+| Oslo | Norway | 709,000 | 23 | 32 | -9.9 | 9.0 | 0.9 | 28.0 |
+| Zurich | Switzerland | 436,000 | 408 | 32 | -2.4 | 14.7 | 5.4 | 184.3 |
 
 ## List of activities
 
