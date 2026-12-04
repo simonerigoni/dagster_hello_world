@@ -18,6 +18,7 @@ CONSTANTS = [
     "ASSET_GRAPH_PNG",
     "ENV",
     "DUCKDB_PATH",
+    "SQLITE_PATH",
     "OPEN_METEO_URL",
     "DAILY_VARIABLES",
     "FIRST_PARTITION_DATE",
@@ -59,6 +60,11 @@ def test_process_environment_wins_over_env_file(
 def test_duckdb_path_is_inside_the_project_by_default() -> None:
     assert config.DUCKDB_PATH.is_absolute()
     assert config.ROOT in config.DUCKDB_PATH.parents
+
+
+def test_sqlite_path_is_the_committed_source_file_by_default() -> None:
+    assert config.SQLITE_PATH.is_absolute()
+    assert config.SQLITE_PATH == config.DATA / "city_facts.sqlite"
 
 
 def test_python_dash_m_prints_constants(capsys: pytest.CaptureFixture[str]) -> None:
