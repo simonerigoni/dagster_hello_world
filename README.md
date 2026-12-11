@@ -153,7 +153,11 @@ This is the asset graph of the project. The `raw_weather` asset, in blue, has th
 
 ![Dagster asset graph](images/asset-graph.png)
 
-This is the report of `weather_dashboard`, `output/weather_dashboard.html`, opened in a browser:
+This is the same lineage as the Dagster UI shows it. It is exported by hand: open the Global asset lineage page in `dagster dev`, export it as SVG and save it as `images/Global_asset_lineage.svg`. Nothing regenerates it, so after changing the assets export it again and commit the new file.
+
+![Dagster global asset lineage](images/Global_asset_lineage.svg)
+
+This is the report of `weather_dashboard`, `output/weather_dashboard.html`, opened in a browser. Dagster rewrites the HTML every time `weather_dashboard` runs, by hand or with `weather_job` (the daily schedule starts stopped, turn it on in the UI to refresh it every day), so it always shows the latest run. The screenshot is taken by hand and nothing regenerates it, so after changing the dashboard take a new one and commit it as `images/weather-dashboard.png`:
 
 ![Weather dashboard](images/weather-dashboard.png)
 
