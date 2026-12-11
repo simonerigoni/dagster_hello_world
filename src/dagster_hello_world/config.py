@@ -25,6 +25,9 @@ DUCKDB_PATH = ROOT / "temp" / "dagster_hello_world.duckdb"
 SQLITE_PATH = DATA / "city_facts.sqlite"
 # The static HTML report written by the weather_dashboard asset. Ignored by Git.
 DASHBOARD_PATH = ROOT / "output" / "weather_dashboard.html"
+# The historical weather (archive) API serves every day from 1940 to yesterday. The forecast API
+# (https://api.open-meteo.com/v1/forecast) only serves about the last three months, so it could
+# not backfill older days, and using one API for every day keeps the values of a day the same.
 OPEN_METEO_URL = "https://archive-api.open-meteo.com/v1/archive"
 # Optional. When set, failed runs are also POSTed to this URL. It may contain a secret token.
 ALERT_WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "")

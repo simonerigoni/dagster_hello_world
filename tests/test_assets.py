@@ -14,6 +14,7 @@ import pytest
 from dagster_hello_world import config
 from dagster_hello_world.defs.assets import cities, city_summary, raw_weather
 from dagster_hello_world.defs.resources import DuckDBResource
+from tests.conftest import FETCHED
 
 Materialize = Callable[..., dg.ExecuteInProcessResult]
 
@@ -77,6 +78,14 @@ def test_a_range_of_days_runs_in_one_run(
     assert result.success
     assert query(database, "SELECT count(DISTINCT day) FROM raw_weather") == [(3,)]
     assert metadata_of(result, "raw_weather")["row_count"] == 6
+
+
+def test_a_backfill_asks_the_api_once_per_city_for_all_its_days(
+    materialize_weather: Materialize,
+) -> None:
+    FETCHED.clear()
+    materialize_weather("2026-11-02", "2026-11-04")
+    assert FETCHED == [(40.0, "2026-11-02", "2026-11-04"), (60.0, "2026-11-02", "2026-11-04")]
 
 
 def test_daily_weather_adds_the_country_and_the_average(

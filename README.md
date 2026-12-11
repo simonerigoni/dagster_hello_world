@@ -65,7 +65,7 @@ The settings are constants in `src/dagster_hello_world/config.py`. None of them 
 | `DUCKDB_PATH` | DuckDB file, ignored by Git | `temp/dagster_hello_world.duckdb` |
 | `SQLITE_PATH` | SQLite source with city population and elevation | `data/city_facts.sqlite` |
 | `DASHBOARD_PATH` | HTML report of `weather_dashboard`, ignored by Git | `output/weather_dashboard.html` |
-| `OPEN_METEO_URL` | Open-Meteo API endpoint | `https://archive-api.open-meteo.com/v1/archive` |
+| `OPEN_METEO_URL` | Open-Meteo historical weather (archive) API, which serves every day from 1940 to yesterday | `https://archive-api.open-meteo.com/v1/archive` |
 
 The only setting that is read from the environment is the optional `ALERT_WEBHOOK_URL`, because a webhook URL usually contains a secret token. Set it in the shell before starting Dagster, see [Failure alerts](#failure-alerts). To see the current settings, run `uv run python -m dagster_hello_world.config`, it only prints `ALERT_WEBHOOK_URL is set = True` or `False`.
 
@@ -87,8 +87,8 @@ It is also possible to run manually the individual tools:
 
 Tests are implemented using `pytest` and coverage is tracked with `pytest-cov`. They need neither the internet nor any configuration file:
 
-- `tests/test_resources.py`: the DuckDB file is created and closed, the SQLite file is read and closed, and the API client builds the right request and reads the answer, with `urlopen` replaced by a canned answer
-- `tests/test_assets.py`: the six assets are materialized with Dagster's `materialize` on a temporary DuckDB file, a temporary SQLite file and a fake API. It checks the tables, the metadata and the chart, that running a day again replaces it, and that a range of days runs in one run
+- `tests/test_resources.py`: the DuckDB file is created and closed, the SQLite file is read and closed, and the API client asks for a range of days in one request and reads every day, with `urlopen` replaced by a canned answer, so the tests never use the network
+- `tests/test_assets.py`: the six assets are materialized with Dagster's `materialize` on a temporary DuckDB file, a temporary SQLite file and a fake API. It checks the tables, the metadata and the chart, that running a day again replaces it, and that a range of days (a backfill) runs in one run with one API call per city
 - `tests/test_checks.py`: the asset checks pass on good data and fail on missing temperatures, on a city without weather and on a city without a `city_facts` row
 - `tests/test_automation.py`: the job, the in-process executor, the one-run-at-a-time database tag, the automation (with `evaluate_automation_conditions`: at 07:00 UTC `cities` and then the day before of `raw_weather` are requested, and the assets downstream follow, even when older days are missing), the automation sensor (stopped, tagged), the sensor (new file, same file and changed file) and the loading of the definitions from the `defs/` folder, like `dg check defs`
 - `tests/test_dashboard.py`: the HTML report has the table and one chart per city, is self-contained, escapes the city names and copes with missing facts and temperatures
@@ -118,7 +118,7 @@ uv run dg dev
 
 Open [http://localhost:3000](http://localhost:3000) and go to **Assets**:
 
-1. Select all the assets and click **Materialize selected**, then choose the day to download. To get a month of weather, select the `raw_weather` partitions of the month and launch the backfill. It is one run, and it takes about a minute and a half because of the 160 API calls.
+1. Select all the assets and click **Materialize selected**, then choose the day to download. To get more days, backfill `raw_weather` (see [Backfilling past days](#backfilling-past-days)).
 2. Click an asset to see its row count, the preview of its table and, for `city_summary`, the chart. The **Checks** tab of `daily_weather` shows the asset checks. `weather_dashboard` shows the path of its report.
 3. Open **Automation** and turn on `default_automation_condition_sensor`, so the assets update every day by themselves, and `cities_csv_sensor`. The CSV sensor starts a run as soon as it is turned on, and again every time `data/cities.csv` changes.
 
@@ -129,6 +129,30 @@ mkdir -p temp/dagster_home
 cp dagster.yaml temp/dagster_home/
 DAGSTER_HOME=$PWD/temp/dagster_home uv run dg dev
 ```
+
+### Backfilling past days
+
+`raw_weather` has one partition per day, from `FIRST_PARTITION_DATE` (2026-11-01, in `config.py`) to yesterday. The daily automation only downloads the latest day, so older days are filled with a backfill.
+
+The data comes from the Open-Meteo [historical weather API](https://open-meteo.com/en/docs/historical-weather-api) (`https://archive-api.open-meteo.com/v1/archive`), which serves every day from 1940 to yesterday. The [forecast API](https://open-meteo.com/en/docs) only serves about the last three months (it answers `Parameter 'start_date' is out of allowed range` for older days), so the project uses the archive API for the daily run and for backfills, and the values of a day are the same whichever way it was downloaded. To backfill days before 2026-11-01, move `FIRST_PARTITION_DATE` back.
+
+A backfill is a single run (the single-run backfill policy, because DuckDB has one writer), and `raw_weather` asks the API once per city for the whole range, so a month of the five cities takes a few seconds. After it, `daily_weather`, `city_summary` and `weather_dashboard` follow by themselves if `default_automation_condition_sensor` is on; otherwise materialize them by hand.
+
+In the UI: open **Assets**, click `raw_weather`, then **Materialize**, select the range of days (for example 2026-11-01 to 2026-11-30, or **Missing** only) and click **Launch backfill**. Follow it under **Runs** › **Backfills**.
+
+From the command line, in the shell, without the web server:
+
+```bash
+uv run dg launch --assets raw_weather --partition-range 2026-11-01...2026-11-30
+```
+
+The range only works for `raw_weather` on its own, because `dg launch` runs a range in one run only for assets with a single-run backfill policy. Then update the rest:
+
+```bash
+uv run dg launch --assets daily_weather,city_summary,weather_dashboard
+```
+
+Use the same `DAGSTER_HOME` as `dg dev` (see above) to see these runs in the UI.
 
 ### The dashboard
 

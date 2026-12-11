@@ -110,14 +110,19 @@ def raw_weather(
         city_rows = connection.execute(
             "SELECT name, latitude, longitude FROM cities ORDER BY name"
         ).fetchall()
-        for day in context.partition_keys:
-            # Delete the day first, so running it again replaces it instead of duplicating it
-            connection.execute("DELETE FROM raw_weather WHERE day = ?", [day])
-            for name, latitude, longitude in city_rows:
-                weather = open_meteo.fetch_day(latitude, longitude, day)
-                connection.execute(
-                    "INSERT INTO raw_weather VALUES (?, ?, ?, ?, ?)", [name, day, *weather]
-                )
+        # One day, or the range of days of a backfill (a single run, see backfill_policy)
+        first_day, last_day = context.partition_key_range.start, context.partition_key_range.end
+        # Delete the days first, so running them again replaces them instead of duplicating them
+        connection.execute(
+            "DELETE FROM raw_weather WHERE day BETWEEN ? AND ?", [first_day, last_day]
+        )
+        for name, latitude, longitude in city_rows:
+            # One call per city for all the days, so a backfill of a month takes seconds
+            weather_by_day = open_meteo.fetch_days(latitude, longitude, first_day, last_day)
+            connection.executemany(
+                "INSERT INTO raw_weather VALUES (?, ?, ?, ?, ?)",
+                [[name, day, *weather] for day, weather in weather_by_day.items()],
+            )
         return dg.MaterializeResult(metadata=_table_metadata(connection, "raw_weather"))
 
 

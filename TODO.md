@@ -35,3 +35,4 @@ Overview of the status of the tasks of this project.
 - [x] `weather_dashboard` asset with a static HTML report
 - [x] Dagster project layout of the `dg` CLI, with a `defs/` folder
 - [x] Declarative automation instead of the daily schedule
+- [x] Backfill of past days from the Open-Meteo archive API, one call per city
