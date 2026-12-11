@@ -1,11 +1,11 @@
 # Asset checks
 #
-# python -m dagster_hello_world.checks
+# python -m dagster_hello_world.defs.checks
 
 import dagster as dg
 
-from dagster_hello_world.assets import cities, city_facts, daily_weather
-from dagster_hello_world.resources import DuckDBResource
+from dagster_hello_world.defs.assets import cities, city_facts, daily_weather
+from dagster_hello_world.defs.resources import DuckDBResource
 
 
 @dg.asset_check(asset=daily_weather)

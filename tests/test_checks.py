@@ -7,9 +7,9 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from dagster_hello_world.assets import cities, city_facts, daily_weather
-from dagster_hello_world.checks import all_checks
-from dagster_hello_world.resources import DuckDBResource, SQLiteResource
+from dagster_hello_world.defs.assets import cities, city_facts, daily_weather
+from dagster_hello_world.defs.checks import all_checks
+from dagster_hello_world.defs.resources import DuckDBResource, SQLiteResource
 from tests.conftest import FakeOpenMeteo
 
 Materialize = Callable[..., dg.ExecuteInProcessResult]
@@ -80,7 +80,7 @@ def test_every_city_has_facts_fails_for_a_city_without_a_row(
 
 
 def test_python_dash_m_prints_the_checks(capsys: pytest.CaptureFixture[str]) -> None:
-    runpy.run_module("dagster_hello_world.checks", run_name="__main__")
+    runpy.run_module("dagster_hello_world.defs.checks", run_name="__main__")
     assert capsys.readouterr().out.splitlines() == [
         "daily_weather: no_null_temperatures",
         "daily_weather: every_city_present",

@@ -2,13 +2,14 @@
 
 import sqlite3
 from collections.abc import Callable
+from datetime import date, timedelta
 from pathlib import Path
 
 import dagster as dg
 import pytest
 
 from dagster_hello_world import config
-from dagster_hello_world.assets import (
+from dagster_hello_world.defs.assets import (
     cities,
     city_facts,
     city_summary,
@@ -16,8 +17,13 @@ from dagster_hello_world.assets import (
     raw_weather,
     weather_dashboard,
 )
-from dagster_hello_world.checks import all_checks
-from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource, Weather
+from dagster_hello_world.defs.checks import all_checks
+from dagster_hello_world.defs.resources import (
+    DuckDBResource,
+    OpenMeteoResource,
+    SQLiteResource,
+    Weather,
+)
 
 ASSETS = [cities, city_facts, raw_weather, daily_weather, city_summary, weather_dashboard]
 
@@ -28,10 +34,25 @@ class FakeOpenMeteo(OpenMeteoResource):
     url: str = "https://example.com"
     missing_temperatures: bool = False
 
-    def fetch_day(self, latitude: float, longitude: float, day: str) -> Weather:
-        if self.missing_temperatures:
-            return Weather(None, None, 0.0)
-        return Weather(latitude / 2, latitude / 4, 1.0)
+    def fetch_days(
+        self, latitude: float, longitude: float, first_day: str, last_day: str
+    ) -> dict[str, Weather]:
+        FETCHED.append((latitude, first_day, last_day))
+        weather = Weather(None, None, 0.0)
+        if not self.missing_temperatures:
+            weather = Weather(latitude / 2, latitude / 4, 1.0)
+        days = days_between(first_day, last_day)
+        return dict.fromkeys(days, weather)
+
+
+def days_between(first_day: str, last_day: str) -> list[str]:
+    """Every day from the first to the last, as YYYY-MM-DD."""
+    first, last = date.fromisoformat(first_day), date.fromisoformat(last_day)
+    return [(first + timedelta(days=n)).isoformat() for n in range((last - first).days + 1)]
+
+
+# What the fake API was asked: (latitude, first day, last day) for every call
+FETCHED: list[tuple[float, str, str]] = []
 
 
 @pytest.fixture

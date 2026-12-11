@@ -1,6 +1,6 @@
 # Run failure alert
 #
-# python -m dagster_hello_world.alerts
+# python -m dagster_hello_world.defs.alerts
 
 import json
 import urllib.request

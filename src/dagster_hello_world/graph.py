@@ -11,7 +11,7 @@ from matplotlib.figure import Figure
 from matplotlib.patches import FancyArrowPatch
 
 from dagster_hello_world import config
-from dagster_hello_world.definitions import defs
+from dagster_hello_world.definitions import defs as load_definitions
 
 PARTITIONED_COLOR = "#a9d5f5"
 OTHER_COLOR = "#d9d9d9"
@@ -35,7 +35,7 @@ Point = tuple[float, float]
 
 def load_graph() -> tuple[dict[str, str], list[tuple[str, str]]]:
     """Return the assets, with a short description each, and the dependencies between them."""
-    graph = defs.resolve_asset_graph()
+    graph = load_definitions().resolve_asset_graph()
     nodes = {}
     edges = []
     for key in graph.get_all_asset_keys():

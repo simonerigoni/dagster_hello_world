@@ -19,17 +19,36 @@ The project also shows:
 - **Asset checks**: `no_null_temperatures` and `every_city_present` run on `daily_weather` after every run, like the data tests of dbt, and `every_city_has_facts` runs on `city_facts`. The API returns `null` for a day it has no data for, so the first one is a real check, not a decoration.
 - **Partitions and backfills**: `raw_weather` has daily partitions. Select a range of days in the UI to backfill them. DuckDB allows only one writer at a time, so `raw_weather` uses a single-run backfill policy: a backfill is one run that loops over the days instead of many runs that fight for the database file. The definitions and the job use the in-process executor, so the assets and the checks of one run are not started in parallel (`cities` and `city_facts` can start together, and both write to the file). `dagster.yaml` limits `weather_job` to one run at a time, so a backfill and the `cities_csv_sensor` cannot open the file together.
 - **Resources**: `DuckDBResource` opens the warehouse, `SQLiteResource` reads the city facts and `OpenMeteoResource` is the only code that talks to the internet. They are configured from `config.py`, and the tests replace the API with a fake.
-- **Job and schedule**: `weather_job` builds all the assets and `weather_schedule` runs it every day at 07:00 UTC for the day before.
+- **Job and declarative automation**: `weather_job` builds all the assets in one run, for the `cities_csv_sensor` and by hand. Every day the assets update by themselves with [declarative automation](https://docs.dagster.io/guides/automate/declarative-automation): `cities` and `raw_weather` have `AutomationCondition.on_cron("0 7 * * *")`, so at 07:00 UTC `cities` runs, and as soon as it has run `raw_weather` downloads its latest partition, the day before. `daily_weather`, `city_summary` and `weather_dashboard` follow their parents with `AutomationCondition.eager()`: each one runs as soon as a parent has changed, also after a backfill or a run by hand. `eager()` normally waits while any partition of a parent is missing; here only the latest day of `raw_weather` has to be there, because older days that were never downloaded would otherwise block `daily_weather` forever.
 - **Sensor**: `cities_csv_sensor` starts the job for the latest day when `data/cities.csv` changes, so a new city gets its weather without any manual run. It remembers the modification time of the file as its cursor.
 
-- **Freshness**: `raw_weather` and `city_summary` have a freshness policy. They warn when they are older than 25 hours (a day plus an hour for a late run, so the daily schedule never warns) and fail after 48 hours (two missed runs). Dagster evaluates the policies by itself in its daemon, which `dagster dev` starts. The state shows in the UI next to the asset.
+- **Freshness**: `raw_weather` and `city_summary` have a freshness policy. They warn when they are older than 25 hours (a day plus an hour for a late run, so the daily automation never warns) and fail after 48 hours (two missed runs). Dagster evaluates the policies by itself in its daemon, which `dg dev` starts. The state shows in the UI next to the asset.
 - **Failure alerts**: `run_failure_alert` is a run failure sensor. It logs the job, the run id and the error of every failed run and, when `ALERT_WEBHOOK_URL` is set, also POSTs them as JSON to that URL, for example a Slack incoming webhook. A broken webhook is logged and never breaks the sensor.
 
-The schedule and the `cities_csv_sensor` are stopped by default, so opening the UI never calls the API by itself. Turn them on in the UI. `run_failure_alert` starts on, because it only logs and, when you set a webhook, sends the alert.
+The automation conditions only describe when an asset should run. A sensor evaluates them and starts the runs: `default_automation_condition_sensor`, which `dg dev` runs in its daemon. Nothing updates by itself unless that sensor is running.
+
+In Dagster 1.13, when assets have automation conditions, Dagster adds a sensor with this name by itself, and it starts stopped (its default status is `STOPPED`). This project defines it in `defs/automation.py` with the same name, only to give its runs the `database: duckdb` tag, so `dagster.yaml` lets only one run at a time use the DuckDB file, also next to a backfill or a run of `cities_csv_sensor`. It also starts stopped, so opening the UI never calls the API by itself. Turn it on once in **Automation**; with a `DAGSTER_HOME` (see below) Dagster remembers that it is on. It evaluates the conditions about every 30 seconds.
+
+The `cities_csv_sensor` is stopped by default too. `run_failure_alert` starts on, because it only logs and, when you set a webhook, sends the alert.
 
 ## Software and libraries
 
-This project uses Python 3.15, [uv](https://docs.astral.sh/uv/), `dagster`, `dagster-webserver`, `duckdb`, `matplotlib` for the charts. The API client only uses `urllib` from the standard library, and the SQLite source only uses `sqlite3`. It is a Python package with the `src` layout, built with `uv_build`. Dagster finds the definitions through `[tool.dagster]` in `pyproject.toml`.
+This project uses Python 3.15, [uv](https://docs.astral.sh/uv/), `dagster`, `dagster-webserver`, `duckdb`, `matplotlib` for the charts. The API client only uses `urllib` from the standard library, and the SQLite source only uses `sqlite3`. It is a Python package with the `src` layout, built with `uv_build`, and it follows the Dagster project layout of the `dg` CLI (`dagster-dg-cli`, a development dependency): `[tool.dg]` in `pyproject.toml` points `dg` to the package, `src/dagster_hello_world/definitions.py` loads everything in `src/dagster_hello_world/defs/` with `load_from_defs_folder`, and the helpers that are not Dagster definitions (`config.py`, `dashboard.py`, `graph.py`, `seed_city_facts.py`) stay next to it.
+
+```text
+src/dagster_hello_world
+├── config.py           # settings, as constants
+├── definitions.py      # what dg loads: load_from_defs_folder(defs/)
+├── dashboard.py        # the HTML report
+├── graph.py            # draws images/asset-graph.png
+├── seed_city_facts.py  # recreates data/city_facts.sqlite
+└── defs
+    ├── assets.py       # the six assets
+    ├── checks.py       # the asset checks
+    ├── automation.py   # the job and the cities.csv sensor
+    ├── alerts.py       # the run failure sensor
+    └── resources.py    # DuckDB, SQLite, Open-Meteo and the in-process executor
+```
 
 ## Data
 
@@ -46,7 +65,7 @@ The settings are constants in `src/dagster_hello_world/config.py`. None of them 
 | `DUCKDB_PATH` | DuckDB file, ignored by Git | `temp/dagster_hello_world.duckdb` |
 | `SQLITE_PATH` | SQLite source with city population and elevation | `data/city_facts.sqlite` |
 | `DASHBOARD_PATH` | HTML report of `weather_dashboard`, ignored by Git | `output/weather_dashboard.html` |
-| `OPEN_METEO_URL` | Open-Meteo API endpoint | `https://archive-api.open-meteo.com/v1/archive` |
+| `OPEN_METEO_URL` | Open-Meteo historical weather (archive) API, which serves every day from 1940 to yesterday | `https://archive-api.open-meteo.com/v1/archive` |
 
 The only setting that is read from the environment is the optional `ALERT_WEBHOOK_URL`, because a webhook URL usually contains a secret token. Set it in the shell before starting Dagster, see [Failure alerts](#failure-alerts). To see the current settings, run `uv run python -m dagster_hello_world.config`, it only prints `ALERT_WEBHOOK_URL is set = True` or `False`.
 
@@ -68,10 +87,10 @@ It is also possible to run manually the individual tools:
 
 Tests are implemented using `pytest` and coverage is tracked with `pytest-cov`. They need neither the internet nor any configuration file:
 
-- `tests/test_resources.py`: the DuckDB file is created and closed, the SQLite file is read and closed, and the API client builds the right request and reads the answer, with `urlopen` replaced by a canned answer
-- `tests/test_assets.py`: the six assets are materialized with Dagster's `materialize` on a temporary DuckDB file, a temporary SQLite file and a fake API. It checks the tables, the metadata and the chart, that running a day again replaces it, and that a range of days runs in one run
+- `tests/test_resources.py`: the DuckDB file is created and closed, the SQLite file is read and closed, and the API client asks for a range of days in one request and reads every day, with `urlopen` replaced by a canned answer, so the tests never use the network
+- `tests/test_assets.py`: the six assets are materialized with Dagster's `materialize` on a temporary DuckDB file, a temporary SQLite file and a fake API. It checks the tables, the metadata and the chart, that running a day again replaces it, and that a range of days (a backfill) runs in one run with one API call per city
 - `tests/test_checks.py`: the asset checks pass on good data and fail on missing temperatures, on a city without weather and on a city without a `city_facts` row
-- `tests/test_automation.py`: the job, the in-process executor, the one-run-at-a-time database tag, the schedule (every day at 07:00 UTC for the day before), the sensor (new file, same file and changed file) and the loading of the definitions, like `dagster definitions validate`
+- `tests/test_automation.py`: the job, the in-process executor, the one-run-at-a-time database tag, the automation (with `evaluate_automation_conditions`: at 07:00 UTC `cities` and then the day before of `raw_weather` are requested, and the assets downstream follow, even when older days are missing), the automation sensor (stopped, tagged), the sensor (new file, same file and changed file) and the loading of the definitions from the `defs/` folder, like `dg check defs`
 - `tests/test_dashboard.py`: the HTML report has the table and one chart per city, is self-contained, escapes the city names and copes with missing facts and temperatures
 - `tests/test_alerts.py`: a failed run is always logged, posted to the webhook only when it is set, and a webhook that does not answer is logged without breaking the sensor and without leaking the URL. The HTTP call is replaced by a fake
 - `tests/test_graph.py`: the columns of the asset graph and the picture
@@ -92,24 +111,48 @@ It is also possible to run manually the individual tests:
 Start Dagster from the root of the repository:
 
 ```bash
-uv run dagster dev
+uv run dg dev
 ```
 
-`dagster dev` warns that `dg dev` has replaced it. The `dg` command comes from `dagster-dg-cli`, which does not support Python 3.15 yet, so this project keeps `dagster dev`.
+`dg dev` starts the web server and the daemon, like the older `dagster dev`.
 
 Open [http://localhost:3000](http://localhost:3000) and go to **Assets**:
 
-1. Select all the assets and click **Materialize selected**, then choose the day to download. To get a month of weather, select the `raw_weather` partitions of the month and launch the backfill. It is one run, and it takes about a minute and a half because of the 160 API calls.
+1. Select all the assets and click **Materialize selected**, then choose the day to download. To get more days, backfill `raw_weather` (see [Backfilling past days](#backfilling-past-days)).
 2. Click an asset to see its row count, the preview of its table and, for `city_summary`, the chart. The **Checks** tab of `daily_weather` shows the asset checks. `weather_dashboard` shows the path of its report.
-3. Open **Automation** and turn on `weather_schedule` and `cities_csv_sensor`. The sensor starts a run as soon as it is turned on, and again every time `data/cities.csv` changes.
+3. Open **Automation** and turn on `default_automation_condition_sensor`, so the assets update every day by themselves, and `cities_csv_sensor`. The CSV sensor starts a run as soon as it is turned on, and again every time `data/cities.csv` changes.
 
-By default Dagster keeps its runs in a temporary folder that is removed when it stops. The `dagster.yaml` file in the project folder is still used, so the one-run-at-a-time limit applies. To keep the history and the on/off state of the schedule and of the sensor, give it a folder and copy `dagster.yaml` there, otherwise the limit is not applied:
+By default Dagster keeps its runs in a temporary folder that is removed when it stops. The `dagster.yaml` file in the project folder is still used, so the one-run-at-a-time limit applies. To keep the history and the on/off state of the sensors, give it a folder and copy `dagster.yaml` there, otherwise the limit is not applied:
 
 ```bash
 mkdir -p temp/dagster_home
 cp dagster.yaml temp/dagster_home/
-DAGSTER_HOME=$PWD/temp/dagster_home uv run dagster dev
+DAGSTER_HOME=$PWD/temp/dagster_home uv run dg dev
 ```
+
+### Backfilling past days
+
+`raw_weather` has one partition per day, from `FIRST_PARTITION_DATE` (2026-11-01, in `config.py`) to yesterday. The daily automation only downloads the latest day, so older days are filled with a backfill.
+
+The data comes from the Open-Meteo [historical weather API](https://open-meteo.com/en/docs/historical-weather-api) (`https://archive-api.open-meteo.com/v1/archive`), which serves every day from 1940 to yesterday. The [forecast API](https://open-meteo.com/en/docs) only serves about the last three months (it answers `Parameter 'start_date' is out of allowed range` for older days), so the project uses the archive API for the daily run and for backfills, and the values of a day are the same whichever way it was downloaded. To backfill days before 2026-11-01, move `FIRST_PARTITION_DATE` back.
+
+A backfill is a single run (the single-run backfill policy, because DuckDB has one writer), and `raw_weather` asks the API once per city for the whole range, so a month of the five cities takes a few seconds. After it, `daily_weather`, `city_summary` and `weather_dashboard` follow by themselves if `default_automation_condition_sensor` is on; otherwise materialize them by hand.
+
+In the UI: open **Assets**, click `raw_weather`, then **Materialize**, select the range of days (for example 2026-11-01 to 2026-11-30, or **Missing** only) and click **Launch backfill**. Follow it under **Runs** › **Backfills**.
+
+From the command line, in the shell, without the web server:
+
+```bash
+uv run dg launch --assets raw_weather --partition-range 2026-11-01...2026-11-30
+```
+
+The range only works for `raw_weather` on its own, because `dg launch` runs a range in one run only for assets with a single-run backfill policy. Then update the rest:
+
+```bash
+uv run dg launch --assets daily_weather,city_summary,weather_dashboard
+```
+
+Use the same `DAGSTER_HOME` as `dg dev` (see above) to see these runs in the UI.
 
 ### The dashboard
 
@@ -117,7 +160,7 @@ After `weather_dashboard` has run, open `output/weather_dashboard.html` in a bro
 
 ### Failure alerts
 
-To get failed runs in Slack, create an incoming webhook, export its URL in the shell and start `dagster dev` from that same shell:
+To get failed runs in Slack, create an incoming webhook, export its URL in the shell and start `dg dev` from that same shell:
 
 ```bash
 export ALERT_WEBHOOK_URL=https://hooks.slack.com/services/...
@@ -129,19 +172,21 @@ On Windows PowerShell:
 $env:ALERT_WEBHOOK_URL = "https://hooks.slack.com/services/..."
 ```
 
-The project does not use a `.env` file. The `dagster` commands, and also `dagster dev` and the daemon, read a `.env` file in the project folder if there is one, and its values win over the shell. So if a stray `.env` from an older version of the project is still there, delete it, otherwise it can override the URL you exported.
+The project does not use a `.env` file. The `dg` and `dagster` commands, and also `dg dev` and the daemon, read a `.env` file in the project folder if there is one, and its values win over the shell. So if a stray `.env` from an older version of the project is still there, delete it, otherwise it can override the URL you exported.
 
-The payload is `{"text": "...", "job_name": "...", "run_id": "...", "error": "..."}`. Without the setting the sensor only writes the failure to the log of the sensor. To try it, make a run fail, for example by moving `data/city_facts.sqlite` away, and launch `weather_job` from the UI (give it a partition): the sensor reacts within a minute. It only sees runs that Dagster launched (UI, schedule, sensor, `dagster job launch`), not the ones of `dagster asset materialize`. Put the file back with `git checkout data/city_facts.sqlite`.
+The payload is `{"text": "...", "job_name": "...", "run_id": "...", "error": "..."}`. Without the setting the sensor only writes the failure to the log of the sensor. To try it, make a run fail, for example by moving `data/city_facts.sqlite` away, and launch `weather_job` from the UI (give it a partition): the sensor reacts within a minute. It only sees runs that Dagster launched (UI, sensors, `dagster job launch`), not the ones of `dagster asset materialize` or `dg launch`, which run in the shell. Put the file back with `git checkout data/city_facts.sqlite`.
 
 Other useful commands:
 
 | Command | What it does |
 | --- | --- |
-| `uv run dagster definitions validate` | Loads the definitions and checks them |
-| `uv run python -m dagster_hello_world.definitions` | Prints the assets, the checks, the job, the schedule and the sensor |
+| `uv run dg check defs` | Loads the definitions and checks them |
+| `uv run dg list defs` | Lists the assets, the checks, the jobs, the sensors and the resources |
+| `uv run dg launch --assets cities,city_facts` | Materializes assets from the command line, in the shell, without the web server |
+| `uv run python -m dagster_hello_world.definitions` | Prints the assets, the checks, the job and the sensors |
 | `uv run python -m dagster_hello_world.graph` | Draws `images/asset-graph.png` |
-| `uv run python -m dagster_hello_world.resources` | Downloads yesterday's weather of Groningen, to try the API, and prints the city facts |
-| `uv run python -m dagster_hello_world.alerts` | Prints the sensor name and whether `ALERT_WEBHOOK_URL` is set |
+| `uv run python -m dagster_hello_world.defs.resources` | Downloads yesterday's weather of Groningen, to try the API, and prints the city facts |
+| `uv run python -m dagster_hello_world.defs.alerts` | Prints the sensor name and whether `ALERT_WEBHOOK_URL` is set |
 | `uv run python -m dagster_hello_world.dashboard` | Renders a page with two invented cities, to try the layout |
 | `uv run python -m dagster_hello_world.seed_city_facts` | Recreates `data/city_facts.sqlite` from `cities.csv` and the fixed sample values |
 
@@ -153,11 +198,11 @@ This is the asset graph of the project. The `raw_weather` asset, in blue, has th
 
 ![Dagster asset graph](images/asset-graph.png)
 
-This is the same lineage as the Dagster UI shows it. It is exported by hand: open the Global asset lineage page in `dagster dev`, export it as SVG and save it as `images/Global_asset_lineage.svg`. Nothing regenerates it, so after changing the assets export it again and commit the new file.
+This is the same lineage as the Dagster UI shows it. It is exported by hand: open the Global asset lineage page in `dg dev`, export it as SVG and save it as `images/Global_asset_lineage.svg`. Nothing regenerates it, so after changing the assets export it again and commit the new file.
 
 ![Dagster global asset lineage](images/Global_asset_lineage.svg)
 
-This is the report of `weather_dashboard`, `output/weather_dashboard.html`, opened in a browser. Dagster rewrites the HTML every time `weather_dashboard` runs, by hand or with `weather_job` (the daily schedule starts stopped, turn it on in the UI to refresh it every day), so it always shows the latest run. The screenshot is taken by hand and nothing regenerates it, so after changing the dashboard take a new one and commit it as `images/weather-dashboard.png`:
+This is the report of `weather_dashboard`, `output/weather_dashboard.html`, opened in a browser. Dagster rewrites the HTML every time `weather_dashboard` runs, by hand, with `weather_job` or with the daily automation (once `default_automation_condition_sensor` is on), so it always shows the latest run. The screenshot is taken by hand and nothing regenerates it, so after changing the dashboard take a new one and commit it as `images/weather-dashboard.png`:
 
 ![Weather dashboard](images/weather-dashboard.png)
 

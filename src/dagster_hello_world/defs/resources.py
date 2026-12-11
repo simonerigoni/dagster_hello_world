@@ -1,6 +1,6 @@
 # Resources
 #
-# python -m dagster_hello_world.resources
+# python -m dagster_hello_world.defs.resources
 
 import json
 import sqlite3
@@ -61,29 +61,54 @@ class OpenMeteoResource(dg.ConfigurableResource):
 
     url: str
 
-    def fetch_day(self, latitude: float, longitude: float, day: str) -> Weather:
-        """Return the weather of one day, given as YYYY-MM-DD, at the given coordinates."""
+    def fetch_days(
+        self, latitude: float, longitude: float, first_day: str, last_day: str
+    ) -> dict[str, Weather]:
+        """Return the weather of every day from first_day to last_day (YYYY-MM-DD), by day.
+
+        One call for the whole range, so a backfill of a month is one call per city.
+        """
         query = urlencode(
             {
                 "latitude": latitude,
                 "longitude": longitude,
-                "start_date": day,
-                "end_date": day,
+                "start_date": first_day,
+                "end_date": last_day,
                 "daily": ",".join(config.DAILY_VARIABLES),
                 "timezone": "UTC",
             }
         )
         with urllib.request.urlopen(f"{self.url}?{query}", timeout=30) as response:
             daily = json.load(response)["daily"]
-        # One day was asked, so every variable has exactly one value
-        return Weather(*(daily[variable][0] for variable in config.DAILY_VARIABLES))
+        # Every variable is a list with one value per day, in the order of "time"
+        return {
+            day: Weather(*(daily[variable][index] for variable in config.DAILY_VARIABLES))
+            for index, day in enumerate(daily["time"])
+        }
+
+
+@dg.definitions
+def resources() -> dg.Definitions:
+    """The resources of the assets, and the executor, both chosen for the one DuckDB file."""
+    return dg.Definitions(
+        resources={
+            "database": DuckDBResource(path=str(config.DUCKDB_PATH)),
+            "sqlite": SQLiteResource(path=str(config.SQLITE_PATH)),
+            "open_meteo": OpenMeteoResource(url=config.OPEN_METEO_URL),
+        },
+        # cities and city_facts both write to DuckDB and can start together.
+        # The implicit job (Materialize in the UI, and `dg launch --assets`)
+        # must not open the file in two processes.
+        executor=dg.in_process_executor,
+    )
 
 
 if __name__ == "__main__":
     # Needs the internet: the weather of Groningen yesterday
     yesterday = (date.today() - timedelta(days=1)).isoformat()
     open_meteo = OpenMeteoResource(url=config.OPEN_METEO_URL)
-    print(f"Groningen on {yesterday}: {open_meteo.fetch_day(53.22, 6.57, yesterday)}")
+    for day, weather in open_meteo.fetch_days(53.22, 6.57, yesterday, yesterday).items():
+        print(f"Groningen on {day}: {weather}")
     sqlite = SQLiteResource(path=str(config.SQLITE_PATH))
     with sqlite.connect() as connection:
         rows = connection.execute(

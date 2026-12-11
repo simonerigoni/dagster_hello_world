@@ -25,6 +25,9 @@ DUCKDB_PATH = ROOT / "temp" / "dagster_hello_world.duckdb"
 SQLITE_PATH = DATA / "city_facts.sqlite"
 # The static HTML report written by the weather_dashboard asset. Ignored by Git.
 DASHBOARD_PATH = ROOT / "output" / "weather_dashboard.html"
+# The historical weather (archive) API serves every day from 1940 to yesterday. The forecast API
+# (https://api.open-meteo.com/v1/forecast) only serves about the last three months, so it could
+# not backfill older days, and using one API for every day keeps the values of a day the same.
 OPEN_METEO_URL = "https://archive-api.open-meteo.com/v1/archive"
 # Optional. When set, failed runs are also POSTed to this URL. It may contain a secret token.
 ALERT_WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "")
@@ -34,8 +37,8 @@ DAILY_VARIABLES = ["temperature_2m_max", "temperature_2m_min", "precipitation_su
 # The first day of the daily partitions, so a backfill covers about a month of weather.
 FIRST_PARTITION_DATE = "2026-11-01"
 GROUP_NAME = "weather"
-# The schedule runs every day at 07:00 UTC, for the day before.
-SCHEDULE_HOUR_UTC = 7
+# Declarative automation downloads the day before every day at 07:00 UTC.
+DAILY_CRON = "0 7 * * *"
 
 if __name__ == "__main__":
     print(f"{PROJECT_NAME = }")
@@ -53,4 +56,4 @@ if __name__ == "__main__":
     print(f"{DAILY_VARIABLES = }")
     print(f"{FIRST_PARTITION_DATE = }")
     print(f"{GROUP_NAME = }")
-    print(f"{SCHEDULE_HOUR_UTC = }")
+    print(f"{DAILY_CRON = }")

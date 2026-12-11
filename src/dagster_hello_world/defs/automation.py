@@ -1,11 +1,11 @@
-# Job, schedule and sensor
+# Job and sensors
 #
-# python -m dagster_hello_world.automation
+# python -m dagster_hello_world.defs.automation
 
 import dagster as dg
 
 from dagster_hello_world import config
-from dagster_hello_world.assets import daily_partitions
+from dagster_hello_world.defs.assets import daily_partitions
 
 # All the assets of the group and their checks, so one run of a day builds everything.
 # DuckDB allows only one writer: the in-process executor runs the steps one after
@@ -17,12 +17,16 @@ weather_job = dg.define_asset_job(
     tags={"database": "duckdb"},
 )
 
-# Runs the partition of the day before. It starts stopped, so opening the UI never calls the API
-weather_schedule = dg.build_schedule_from_partitioned_job(
-    weather_job,
-    name="weather_schedule",
-    hour_of_day=config.SCHEDULE_HOUR_UTC,
-    default_status=dg.DefaultScheduleStatus.STOPPED,
+# Evaluates the automation conditions of the assets (see assets.py) every 30 seconds and starts
+# the runs. Dagster would create a sensor with this name by itself; it is written here to give
+# its runs the database tag, so dagster.yaml lets only one run at a time use the DuckDB file,
+# also next to a backfill or a run of cities_csv_sensor. It starts stopped, like Dagster's own,
+# so opening the UI never calls the API by itself.
+automation_sensor = dg.AutomationConditionSensorDefinition(
+    "default_automation_condition_sensor",
+    target=dg.AssetSelection.all(),
+    run_tags={"database": "duckdb"},
+    default_status=dg.DefaultSensorStatus.STOPPED,
 )
 
 
@@ -40,5 +44,5 @@ def cities_csv_sensor(context: dg.SensorEvaluationContext) -> dg.RunRequest | dg
 
 if __name__ == "__main__":
     print(f"{weather_job.name = }")
-    print(f"{weather_schedule.name = }")
+    print(f"{automation_sensor.name = }")
     print(f"{cities_csv_sensor.name = }")
