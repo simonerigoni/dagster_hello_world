@@ -244,12 +244,23 @@ def test_raw_weather_and_daily_weather_report_the_days_and_the_cities(
         assert metadata["city_count"] == 2
 
 
-def test_the_days_of_raw_weather_are_the_ones_in_the_table(
+def test_raw_weather_reports_only_the_days_written_by_that_run(
     materialize_weather: Materialize,
 ) -> None:
-    """The days describe the whole table, also when only one day was downloaded."""
+    """A run for one day reports that day, even if the table already has other days."""
     materialize_weather("2026-11-02", "2026-11-04")
     metadata = metadata_of(materialize_weather("2026-11-06"), "raw_weather")
+    assert metadata["first_day"] == "2026-11-06"
+    assert metadata["last_day"] == "2026-11-06"
+    assert metadata["city_count"] == 2
+
+
+def test_daily_weather_reports_the_days_of_the_whole_table(
+    materialize_weather: Materialize,
+) -> None:
+    """daily_weather is rebuilt in full every run, so the whole table is what the run wrote."""
+    materialize_weather("2026-11-02", "2026-11-04")
+    metadata = metadata_of(materialize_weather("2026-11-06"), "daily_weather")
     assert metadata["first_day"] == "2026-11-02"
     assert metadata["last_day"] == "2026-11-06"
 

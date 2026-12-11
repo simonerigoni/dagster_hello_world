@@ -62,14 +62,17 @@ def _table_metadata(connection: duckdb.DuckDBPyConnection, table: str) -> dict:
     }
 
 
-def _weather_metadata(connection: duckdb.DuckDBPyConnection, table: str) -> dict:
-    """The table metadata, plus the days and the number of cities of a weather table.
+def _weather_metadata(
+    connection: duckdb.DuckDBPyConnection, table: str, first_day: str, last_day: str
+) -> dict:
+    """The table metadata, plus the days written by this run and the cities written in them.
 
     The numbers are stored as numbers, so the Dagster UI can plot them across runs.
     """
-    first_day, last_day, city_count = connection.execute(
-        f"SELECT min(day), max(day), count(DISTINCT city) FROM {table}"
-    ).fetchone() or (None, None, 0)
+    row = connection.execute(
+        f"SELECT count(DISTINCT city) FROM {table} WHERE day BETWEEN ? AND ?", [first_day, last_day]
+    ).fetchone()
+    city_count = row[0] if row else 0
     return {
         **_table_metadata(connection, table),
         "first_day": str(first_day),
@@ -139,7 +142,10 @@ def raw_weather(
                 "INSERT INTO raw_weather VALUES (?, ?, ?, ?, ?)",
                 [[name, day, *weather] for day, weather in weather_by_day.items()],
             )
-        return dg.MaterializeResult(metadata=_weather_metadata(connection, "raw_weather"))
+        # Only the days of this run: its partition, or the range of a backfill
+        return dg.MaterializeResult(
+            metadata=_weather_metadata(connection, "raw_weather", first_day, last_day)
+        )
 
 
 @dg.asset(
@@ -166,7 +172,14 @@ def daily_weather(database: DuckDBResource) -> dg.MaterializeResult:
             INNER JOIN cities ON cities.name = raw_weather.city
             ORDER BY raw_weather.day, cities.name
         """)
-        return dg.MaterializeResult(metadata=_weather_metadata(connection, "daily_weather"))
+        # daily_weather is not partitioned and is rebuilt in full every run, so the whole
+        # table is what this run wrote
+        first_day, last_day = connection.execute(
+            "SELECT min(day), max(day) FROM daily_weather"
+        ).fetchone() or (None, None)
+        return dg.MaterializeResult(
+            metadata=_weather_metadata(connection, "daily_weather", str(first_day), str(last_day))
+        )
 
 
 def _temperature_chart(rows: list[tuple]) -> str:
