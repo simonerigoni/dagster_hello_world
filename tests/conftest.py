@@ -8,7 +8,7 @@ import dagster as dg
 import pytest
 
 from dagster_hello_world import config
-from dagster_hello_world.assets import (
+from dagster_hello_world.defs.assets import (
     cities,
     city_facts,
     city_summary,
@@ -16,8 +16,13 @@ from dagster_hello_world.assets import (
     raw_weather,
     weather_dashboard,
 )
-from dagster_hello_world.checks import all_checks
-from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource, Weather
+from dagster_hello_world.defs.checks import all_checks
+from dagster_hello_world.defs.resources import (
+    DuckDBResource,
+    OpenMeteoResource,
+    SQLiteResource,
+    Weather,
+)
 
 ASSETS = [cities, city_facts, raw_weather, daily_weather, city_summary, weather_dashboard]
 

@@ -1,6 +1,6 @@
 # Resources
 #
-# python -m dagster_hello_world.resources
+# python -m dagster_hello_world.defs.resources
 
 import json
 import sqlite3
@@ -77,6 +77,22 @@ class OpenMeteoResource(dg.ConfigurableResource):
             daily = json.load(response)["daily"]
         # One day was asked, so every variable has exactly one value
         return Weather(*(daily[variable][0] for variable in config.DAILY_VARIABLES))
+
+
+@dg.definitions
+def resources() -> dg.Definitions:
+    """The resources of the assets, and the executor, both chosen for the one DuckDB file."""
+    return dg.Definitions(
+        resources={
+            "database": DuckDBResource(path=str(config.DUCKDB_PATH)),
+            "sqlite": SQLiteResource(path=str(config.SQLITE_PATH)),
+            "open_meteo": OpenMeteoResource(url=config.OPEN_METEO_URL),
+        },
+        # cities and city_facts both write to DuckDB and can start together.
+        # The implicit job (Materialize in the UI, and `dg launch --assets`)
+        # must not open the file in two processes.
+        executor=dg.in_process_executor,
+    )
 
 
 if __name__ == "__main__":

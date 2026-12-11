@@ -10,7 +10,12 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource, Weather
+from dagster_hello_world.defs.resources import (
+    DuckDBResource,
+    OpenMeteoResource,
+    SQLiteResource,
+    Weather,
+)
 
 
 def test_duckdb_connect_creates_the_folder_and_the_file(tmp_path: Path) -> None:
@@ -129,7 +134,7 @@ def test_python_dash_m_fetches_one_day(
     }
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen(payload, []))
 
-    runpy.run_module("dagster_hello_world.resources", run_name="__main__")
+    runpy.run_module("dagster_hello_world.defs.resources", run_name="__main__")
 
     output = capsys.readouterr().out
     assert "Weather(temperature_max=6.3, temperature_min=1.0, precipitation=0.1)" in output

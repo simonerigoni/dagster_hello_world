@@ -2,6 +2,7 @@
 
 import os
 import runpy
+import tomllib
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,17 +11,52 @@ import dagster as dg
 import pytest
 
 from dagster_hello_world import config
-from dagster_hello_world.automation import cities_csv_sensor
-from dagster_hello_world.definitions import defs
-from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource
+from dagster_hello_world.definitions import defs as load_definitions
+from dagster_hello_world.defs.automation import cities_csv_sensor
+from dagster_hello_world.defs.resources import DuckDBResource, OpenMeteoResource, SQLiteResource
 from tests.conftest import FakeOpenMeteo
 
 Materialize = Callable[..., dg.ExecuteInProcessResult]
 
+# The definitions that `dg dev` loads
+defs = load_definitions()
+
 
 def test_definitions_are_loadable() -> None:
-    """Same check as `dagster definitions validate`."""
+    """Same check as `dg check defs`."""
     dg.Definitions.validate_loadable(defs)
+
+
+def test_definitions_are_loaded_from_the_defs_folder() -> None:
+    """Every module of src/dagster_hello_world/defs is found by load_from_defs_folder, so a new
+    asset only needs a new function there, nothing to add to a list."""
+    asset_graph = defs.resolve_asset_graph()
+    assert {key.to_user_string() for key in asset_graph.get_all_asset_keys()} == {
+        "cities",
+        "city_facts",
+        "raw_weather",
+        "daily_weather",
+        "city_summary",
+        "weather_dashboard",
+    }
+    assert {key.name for key in asset_graph.asset_check_keys} == {
+        "no_null_temperatures",
+        "every_city_present",
+        "every_city_has_facts",
+    }
+    assert [job.name for job in defs.jobs or []] == ["weather_job"]
+    assert {sensor.name for sensor in defs.sensors or []} >= {
+        "cities_csv_sensor",
+        "run_failure_alert",
+    }
+
+
+def test_pyproject_points_dg_to_the_package() -> None:
+    """`dg dev`, `dg check defs` and `dg list defs` find the project through [tool.dg]."""
+    pyproject = tomllib.loads((config.ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["tool"]["dg"]["directory_type"] == "project"
+    assert pyproject["tool"]["dg"]["project"]["root_module"] == "dagster_hello_world"
+    assert "dagster" not in pyproject["tool"]
 
 
 def test_resources_use_the_config() -> None:
@@ -161,7 +197,7 @@ def test_python_dash_m_prints_the_definitions(capsys: pytest.CaptureFixture[str]
 
 
 def test_python_dash_m_prints_the_automation(capsys: pytest.CaptureFixture[str]) -> None:
-    runpy.run_module("dagster_hello_world.automation", run_name="__main__")
+    runpy.run_module("dagster_hello_world.defs.automation", run_name="__main__")
     assert capsys.readouterr().out.splitlines() == [
         "weather_job.name = 'weather_job'",
         "weather_schedule.name = 'weather_schedule'",

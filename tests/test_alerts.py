@@ -11,7 +11,7 @@ import dagster as dg
 import pytest
 
 from dagster_hello_world import config
-from dagster_hello_world.alerts import post_alert, run_failure_alert
+from dagster_hello_world.defs.alerts import post_alert, run_failure_alert
 
 URL = "https://hooks.example.com/secret-token"
 
@@ -144,7 +144,7 @@ def test_python_dash_m_prints_whether_the_webhook_is_set(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(config, "ALERT_WEBHOOK_URL", URL)
-    runpy.run_module("dagster_hello_world.alerts", run_name="__main__")
+    runpy.run_module("dagster_hello_world.defs.alerts", run_name="__main__")
     output = capsys.readouterr().out.splitlines()
     assert output == [
         "run_failure_alert.name = 'run_failure_alert'",

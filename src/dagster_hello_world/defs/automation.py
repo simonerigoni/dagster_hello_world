@@ -1,11 +1,11 @@
 # Job, schedule and sensor
 #
-# python -m dagster_hello_world.automation
+# python -m dagster_hello_world.defs.automation
 
 import dagster as dg
 
 from dagster_hello_world import config
-from dagster_hello_world.assets import daily_partitions
+from dagster_hello_world.defs.assets import daily_partitions
 
 # All the assets of the group and their checks, so one run of a day builds everything.
 # DuckDB allows only one writer: the in-process executor runs the steps one after

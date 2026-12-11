@@ -1,6 +1,6 @@
 # Assets
 #
-# python -m dagster_hello_world.assets
+# python -m dagster_hello_world.defs.assets
 
 import warnings
 from datetime import UTC, datetime, timedelta
@@ -11,7 +11,7 @@ from matplotlib.figure import Figure
 
 from dagster_hello_world import config
 from dagster_hello_world.dashboard import png_data_uri, render_dashboard
-from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource
+from dagster_hello_world.defs.resources import DuckDBResource, OpenMeteoResource, SQLiteResource
 
 # The single-run backfill policy of raw_weather is still marked as beta.
 # Filter it here, so dagster dev and the worker processes stay quiet too.

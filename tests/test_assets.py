@@ -12,8 +12,8 @@ import dagster as dg
 import pytest
 
 from dagster_hello_world import config
-from dagster_hello_world.assets import cities, city_summary, raw_weather
-from dagster_hello_world.resources import DuckDBResource
+from dagster_hello_world.defs.assets import cities, city_summary, raw_weather
+from dagster_hello_world.defs.resources import DuckDBResource
 
 Materialize = Callable[..., dg.ExecuteInProcessResult]
 
@@ -192,7 +192,7 @@ def test_assets_are_in_the_weather_group() -> None:
 
 
 def test_python_dash_m_prints_the_assets(capsys: pytest.CaptureFixture[str]) -> None:
-    runpy.run_module("dagster_hello_world.assets", run_name="__main__")
+    runpy.run_module("dagster_hello_world.defs.assets", run_name="__main__")
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         "cities depends on: nothing",
@@ -212,7 +212,7 @@ def test_importing_assets_does_not_warn_about_backfill_policy() -> None:
             "-W",
             "default",
             "-c",
-            "from dagster_hello_world.assets import raw_weather",
+            "from dagster_hello_world.defs.assets import raw_weather",
         ],
         check=False,
         capture_output=True,
