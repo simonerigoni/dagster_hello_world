@@ -8,7 +8,7 @@
 | src/dagster\_hello\_world/config.py            |       33 |        0 |     100% |
 | src/dagster\_hello\_world/dashboard.py         |       46 |        0 |     100% |
 | src/dagster\_hello\_world/definitions.py       |       15 |        0 |     100% |
-| src/dagster\_hello\_world/graph.py             |      146 |        0 |     100% |
+| src/dagster\_hello\_world/graph.py             |      152 |        0 |     100% |
 | src/dagster\_hello\_world/resources.py         |       42 |        0 |     100% |
 | src/dagster\_hello\_world/seed\_city\_facts.py |       28 |        0 |     100% |
 | tests/\_\_init\_\_.py                          |        0 |        0 |     100% |
@@ -19,7 +19,7 @@
 | tests/test\_checks.py                          |       40 |        0 |     100% |
 | tests/test\_config.py                          |       32 |        0 |     100% |
 | tests/test\_dashboard.py                       |       47 |        0 |     100% |
-| tests/test\_graph.py                           |      105 |        0 |     100% |
+| tests/test\_graph.py                           |      136 |        0 |     100% |
 | tests/test\_resources.py                       |       76 |        0 |     100% |
 | tests/test\_seed\_city\_facts.py               |       52 |        0 |     100% |
-| **TOTAL**                                      | **1126** |    **0** | **100%** |
+| **TOTAL**                                      | **1163** |    **0** | **100%** |
