@@ -310,7 +310,6 @@ dependencies = [
     { name = "dagster-webserver" },
     { name = "duckdb" },
     { name = "matplotlib" },
-    { name = "python-dotenv" },
 ]
 
 [package.dev-dependencies]
@@ -327,7 +326,6 @@ requires-dist = [
     { name = "dagster-webserver", specifier = ">=1.13.31" },
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "matplotlib", specifier = ">=3.11.2" },
-    { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 
 [package.metadata.requires-dev]

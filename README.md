@@ -29,41 +29,26 @@ The schedule and the `cities_csv_sensor` are stopped by default, so opening the 
 
 ## Software and libraries
 
-This project uses Python 3.15, [uv](https://docs.astral.sh/uv/), `dagster`, `dagster-webserver`, `duckdb`, `matplotlib` for the charts and `python-dotenv` for the local configuration. The API client only uses `urllib` from the standard library, and the SQLite source only uses `sqlite3`. It is a Python package with the `src` layout, built with `uv_build`. Dagster finds the definitions through `[tool.dagster]` in `pyproject.toml`.
+This project uses Python 3.15, [uv](https://docs.astral.sh/uv/), `dagster`, `dagster-webserver`, `duckdb`, `matplotlib` for the charts. The API client only uses `urllib` from the standard library, and the SQLite source only uses `sqlite3`. It is a Python package with the `src` layout, built with `uv_build`. Dagster finds the definitions through `[tool.dagster]` in `pyproject.toml`.
 
 ## Data
 
 Have a look at the `data` folder and its [DATA.md](data/DATA.md) file.
 
-## Local configuration
+## Configuration
 
 To set up a local environment and install all dependencies, run `uv sync` from the project folder.
 
-The settings are read by `src/dagster_hello_world/config.py` from the environment. Copy `.env.example` to `.env` and adjust it if needed:
+The settings are constants in `src/dagster_hello_world/config.py`. None of them is a secret, so the project needs no `.env` file. To change one, edit `config.py`.
 
-```bash
-cp .env.example .env
-```
-
-The `.env` file is required, unless `ENV` is already set in the environment, like in the CI where `ENV=github`. It is ignored by Git. The values already set in the environment win over the ones in the file, with one exception: the `dagster` commands read `.env` themselves and it wins over the shell there, so change the settings in `.env`. The settings are:
-
-| Variable | What it is | Default |
+| Constant | What it is | Value |
 | --- | --- | --- |
-| `ENV` | Name of the environment | `local` |
-| `DUCKDB_PATH` | DuckDB file, relative to the project folder | `temp/dagster_hello_world.duckdb` |
+| `DUCKDB_PATH` | DuckDB file, ignored by Git | `temp/dagster_hello_world.duckdb` |
 | `SQLITE_PATH` | SQLite source with city population and elevation | `data/city_facts.sqlite` |
 | `DASHBOARD_PATH` | HTML report of `weather_dashboard`, ignored by Git | `output/weather_dashboard.html` |
 | `OPEN_METEO_URL` | Open-Meteo API endpoint | `https://archive-api.open-meteo.com/v1/archive` |
-| `ALERT_WEBHOOK_URL` | Optional webhook that receives failed runs. Empty means log only | empty |
 
-The only secret that can appear here is the webhook URL, because most of them contain a token. Never commit it: `.env` is ignored by Git. To see the current settings, run `uv run python -m dagster_hello_world.config`, it only prints `ALERT_WEBHOOK_URL is set = True` or `False`.
-
-Then run the checks with:
-
-```bash
-uv run pre-commit run --all-files
-uv run pytest
-```
+The only setting that is read from the environment is the optional `ALERT_WEBHOOK_URL`, because a webhook URL usually contains a secret token. Set it in the shell before starting Dagster, see [Failure alerts](#failure-alerts). To see the current settings, run `uv run python -m dagster_hello_world.config`, it only prints `ALERT_WEBHOOK_URL is set = True` or `False`.
 
 ## Code Quality
 
@@ -81,16 +66,16 @@ It is also possible to run manually the individual tools:
 
 ## Testing
 
-Tests are implemented using `pytest` and coverage is tracked with `pytest-cov`. They need neither the internet nor the `.env` file (the CI sets `ENV=github`):
+Tests are implemented using `pytest` and coverage is tracked with `pytest-cov`. They need neither the internet nor any configuration file:
 
 - `tests/test_resources.py`: the DuckDB file is created and closed, the SQLite file is read and closed, and the API client builds the right request and reads the answer, with `urlopen` replaced by a canned answer
-- `tests/test_assets.py`: the five assets are materialized with Dagster's `materialize` on a temporary DuckDB file, a temporary SQLite file and a fake API. It checks the tables, the metadata and the chart, that running a day again replaces it, and that a range of days runs in one run
+- `tests/test_assets.py`: the six assets are materialized with Dagster's `materialize` on a temporary DuckDB file, a temporary SQLite file and a fake API. It checks the tables, the metadata and the chart, that running a day again replaces it, and that a range of days runs in one run
 - `tests/test_checks.py`: the asset checks pass on good data and fail on missing temperatures, on a city without weather and on a city without a `city_facts` row
 - `tests/test_automation.py`: the job, the in-process executor, the one-run-at-a-time database tag, the schedule (every day at 07:00 UTC for the day before), the sensor (new file, same file and changed file) and the loading of the definitions, like `dagster definitions validate`
 - `tests/test_dashboard.py`: the HTML report has the table and one chart per city, is self-contained, escapes the city names and copes with missing facts and temperatures
 - `tests/test_alerts.py`: a failed run is always logged, posted to the webhook only when it is set, and a webhook that does not answer is logged without breaking the sensor and without leaking the URL. The HTTP call is replaced by a fake
 - `tests/test_graph.py`: the columns of the asset graph and the picture
-- `tests/test_config.py`: the mandatory `.env`, that the environment wins over the file, and the printed constants
+- `tests/test_config.py`: the fixed constants, that the configuration loads without a `.env` file, that the webhook URL comes from the shell environment, and the printed constants
 - `tests/test_seed_city_facts.py`: the seed writes one row per city, replaces an existing file, and refuses a city with no sample values
 
 Every module also has an `if __name__ == "__main__":` block, which is tested too.
@@ -104,7 +89,7 @@ It is also possible to run manually the individual tests:
 
 ## Running the code
 
-Start Dagster from the root of the repository (after `cp .env.example .env`):
+Start Dagster from the root of the repository:
 
 ```bash
 uv run dagster dev
@@ -132,11 +117,19 @@ After `weather_dashboard` has run, open `output/weather_dashboard.html` in a bro
 
 ### Failure alerts
 
-To get failed runs in Slack, create an incoming webhook and put it in `.env`, then restart `dagster dev`:
+To get failed runs in Slack, create an incoming webhook, export its URL in the shell and start `dagster dev` from that same shell:
 
 ```bash
-ALERT_WEBHOOK_URL=https://hooks.slack.com/services/...
+export ALERT_WEBHOOK_URL=https://hooks.slack.com/services/...
 ```
+
+On Windows PowerShell:
+
+```powershell
+$env:ALERT_WEBHOOK_URL = "https://hooks.slack.com/services/..."
+```
+
+The project does not use a `.env` file. The `dagster` commands, and also `dagster dev` and the daemon, read a `.env` file in the project folder if there is one, and its values win over the shell. So if a stray `.env` from an older version of the project is still there, delete it, otherwise it can override the URL you exported.
 
 The payload is `{"text": "...", "job_name": "...", "run_id": "...", "error": "..."}`. Without the setting the sensor only writes the failure to the log of the sensor. To try it, make a run fail, for example by moving `data/city_facts.sqlite` away, and launch `weather_job` from the UI (give it a partition): the sensor reacts within a minute. It only sees runs that Dagster launched (UI, schedule, sensor, `dagster job launch`), not the ones of `dagster asset materialize`. Put the file back with `git checkout data/city_facts.sqlite`.
 

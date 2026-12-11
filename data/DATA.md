@@ -15,4 +15,4 @@ The weather is not stored in this folder. The `raw_weather` asset downloads it f
 
 The days are UTC days. When Open-Meteo has no data for a day yet, it returns `null` values: the `no_null_temperatures` check reports them.
 
-The downloaded data goes to the local DuckDB file `temp/dagster_hello_world.duckdb`, which is ignored by Git. The path can be changed with `DUCKDB_PATH` in `.env`. The SQLite path can be changed with `SQLITE_PATH`.
+The downloaded data goes to the local DuckDB file `temp/dagster_hello_world.duckdb`, which is ignored by Git. The paths are constants in `src/dagster_hello_world/config.py`.

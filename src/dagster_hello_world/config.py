@@ -1,6 +1,11 @@
 # Config
 #
 # python -m dagster_hello_world.config
+"""The settings of the project. They are constants here, none of them is a secret, so no .env is needed.
+
+The only setting that is read from the environment is the optional ALERT_WEBHOOK_URL, which can
+contain a secret token and therefore comes from the shell environment.
+"""
 
 import os
 from pathlib import Path
@@ -14,33 +19,13 @@ CITIES_CSV = DATA / "cities.csv"
 IMAGES = ROOT / "images"
 ASSET_GRAPH_PNG = IMAGES / "asset-graph.png"
 
-
-def _load_local_settings():
-    """
-    Load the local settings
-    """
-    from dotenv import load_dotenv
-
-    env_path = ROOT / ".env"
-
-    if env_path.is_file():
-        # override=False: the process environment wins over .env.
-        load_dotenv(env_path, override=False)
-    else:
-        raise Exception("Error: .env was not found in the project folder")
-
-
-if not os.getenv("ENV"):
-    _load_local_settings()
-
-ENV = os.getenv("ENV", "local")
-# Relative paths are relative to the project folder. Absolute paths are used as they are.
-DUCKDB_PATH = ROOT / os.getenv("DUCKDB_PATH", "temp/dagster_hello_world.duckdb")
+# DuckDB file. Created on the first run and ignored by Git.
+DUCKDB_PATH = ROOT / "temp" / "dagster_hello_world.duckdb"
 # Committed source file with city population and elevation. Tests can point it elsewhere.
-SQLITE_PATH = ROOT / os.getenv("SQLITE_PATH", "data/city_facts.sqlite")
+SQLITE_PATH = DATA / "city_facts.sqlite"
 # The static HTML report written by the weather_dashboard asset. Ignored by Git.
-DASHBOARD_PATH = ROOT / os.getenv("DASHBOARD_PATH", "output/weather_dashboard.html")
-OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://archive-api.open-meteo.com/v1/archive")
+DASHBOARD_PATH = ROOT / "output" / "weather_dashboard.html"
+OPEN_METEO_URL = "https://archive-api.open-meteo.com/v1/archive"
 # Optional. When set, failed runs are also POSTed to this URL. It may contain a secret token.
 ALERT_WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "")
 
@@ -59,7 +44,6 @@ if __name__ == "__main__":
     print(f"{CITIES_CSV = }")
     print(f"{IMAGES = }")
     print(f"{ASSET_GRAPH_PNG = }")
-    print(f"{ENV = }")
     print(f"{DUCKDB_PATH = }")
     print(f"{SQLITE_PATH = }")
     print(f"{DASHBOARD_PATH = }")
