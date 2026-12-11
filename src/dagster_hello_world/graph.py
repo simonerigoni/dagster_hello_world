@@ -21,6 +21,14 @@ EDGE_COLOR = "#555555"
 COLUMN_GAP = 0.8  # space between two columns, where the arrows are drawn
 ROW_GAP = 0.35  # space between two rows of the same column
 
+ARROW_LINEWIDTH = 1.2  # points
+# The filled head "-|>" of matplotlib ends a little before the end of its path, because the
+# line cap would otherwise stick out past the tip. Move the end of the path forward by this
+# distance, in inches, so the tip of the head lands on the border of the child box.
+# It is half the line width divided by the sine of the head angle (head 0.4 long, 0.2 wide,
+# times the mutation scale 16), and one point is 1/72 inch.
+ARROW_TIP_SETBACK = 0.5 * ARROW_LINEWIDTH / (3.2 / (6.4**2 + 3.2**2) ** 0.5) / 72
+
 Box = tuple[float, float, float, float]  # left, bottom, right, top, in inches
 Point = tuple[float, float]
 
@@ -149,7 +157,10 @@ def _draw_nodes(nodes: dict[str, str], edges: list[tuple[str, str]]) -> tuple:
     figure = Figure(figsize=(12, 4))
     # A canvas that can measure the boxes, without a window
     canvas = FigureCanvasAgg(figure)
-    axes = figure.subplots()
+    # The axes fill the whole figure, so one data unit is one inch and the boxes keep the
+    # size they were measured with. Otherwise the drawn boxes are bigger than the measured
+    # ones, and the arrows end inside them
+    axes = figure.add_axes((0, 0, 1, 1))
     axes.axis("off")
     texts = {}
     for name, details in nodes.items():
@@ -231,10 +242,16 @@ def _routes(
             (boxes[child][0] + boxes[child][2]) / 2,
             (boxes[child][1] + boxes[child][3]) / 2,
         )
-        routes[(parent, child)] = [
-            _edge_point(boxes[parent], child_center),
-            _edge_point(boxes[child], parent_center),
-        ]
+        start = _edge_point(boxes[parent], child_center)
+        end = _edge_point(boxes[child], parent_center)
+        # The tip of the head is behind the end of the path, so the path ends a bit inside
+        # the child box and the tip itself lands on the border
+        length = ((end[0] - start[0]) ** 2 + (end[1] - start[1]) ** 2) ** 0.5
+        end = (
+            end[0] + (end[0] - start[0]) / length * ARROW_TIP_SETBACK,
+            end[1] + (end[1] - start[1]) / length * ARROW_TIP_SETBACK,
+        )
+        routes[(parent, child)] = [start, end]
     return routes
 
 
@@ -256,8 +273,11 @@ def draw(nodes: dict[str, str], edges: list[tuple[str, str]], path: Path) -> Fig
                 end,
                 arrowstyle="-|>",
                 mutation_scale=16,
+                # No gap between the arrow and the boxes: it starts and ends where the route says
+                shrinkA=0,
+                shrinkB=0,
                 color=EDGE_COLOR,
-                linewidth=1.2,
+                linewidth=ARROW_LINEWIDTH,
                 # Above the boxes, so every arrowhead is visible
                 zorder=3,
             )

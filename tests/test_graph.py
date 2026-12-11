@@ -4,6 +4,7 @@ import runpy
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from dagster_hello_world import config
@@ -150,6 +151,58 @@ def test_every_edge_is_a_straight_line_between_its_two_nodes() -> None:
         assert len(points) == 2
         assert segment_hits_box(points[0], points[0], boxes[parent])
         assert segment_hits_box(points[1], points[1], boxes[child])
+
+
+def on_border(point: tuple, box: tuple, tolerance: float = 0.005) -> bool:
+    """True when the point lies on one of the four sides of the box, within the tolerance."""
+    left, bottom, right, top = box
+    x, y = point
+    within_x = left - tolerance <= x <= right + tolerance
+    within_y = bottom - tolerance <= y <= top + tolerance
+    on_side = min(abs(x - left), abs(x - right)) <= tolerance
+    on_top_or_bottom = min(abs(y - bottom), abs(y - top)) <= tolerance
+    return within_x and within_y and (on_side or on_top_or_bottom)
+
+
+def drawn_boxes(figure) -> dict[str, tuple]:
+    """The box of every node as it is drawn, in data coordinates."""
+    ax = figure.axes[0]
+    renderer = figure.canvas.get_renderer()
+    boxes = {}
+    for text in ax.texts:
+        extent = (
+            text.get_bbox_patch().get_window_extent(renderer).transformed(ax.transData.inverted())
+        )
+        boxes[text.get_text().split("\n")[0]] = (extent.x0, extent.y0, extent.x1, extent.y1)
+    return boxes
+
+
+def test_arrow_starts_and_tips_touch_the_box_borders_without_entering(
+    tmp_path: Path,
+) -> None:
+    """The start of each drawn arrow lies on the border of its parent, and the tip of its head,
+    not the end of the line inside the head, lies on the border of its child."""
+    nodes, edges = load_graph()
+    figure = draw(nodes, edges, tmp_path / "graph.png")
+    figure.canvas.draw()
+    boxes = drawn_boxes(figure)
+    _, routes = graph_layout(nodes, edges)
+    patches = figure.axes[0].patches
+    assert len(patches) == len(edges)
+    for (parent, child), patch in zip(routes, patches, strict=True):
+        # The path of the drawn arrow, in data coordinates: its first point is the start of
+        # the line, and the middle point of the arrow head (the fifth point) is its tip
+        vertices = patch.get_path().vertices
+        points = [(float(x), float(y)) for x, y in np.asarray(vertices)]
+        start, tip = points[0], points[4]
+        assert on_border(tuple(start), boxes[parent]), (
+            parent,
+            child,
+            "start",
+            start,
+            boxes[parent],
+        )
+        assert on_border(tuple(tip), boxes[child]), (parent, child, "tip", tip, boxes[child])
 
 
 def test_segment_hits_box_detects_a_segment_through_a_box() -> None:
