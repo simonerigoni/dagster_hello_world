@@ -18,3 +18,26 @@ permissions:
 jobs:
   ci:
     uses: simonerigoni/github/.github/workflows/python-uv-ci.yml@82a2b5cb845def93ea53981bef86247ce12d6080 # v1.6
+
+  dg-check:
+    name: dg check defs
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --all-groups
+
+      - name: Check that Dagster loads the definitions
+        run: uv run dg check defs
