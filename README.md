@@ -157,7 +157,7 @@ This is the same lineage as the Dagster UI shows it. It is exported by hand: ope
 
 ![Dagster global asset lineage](images/Global_asset_lineage.svg)
 
-This is the report of `weather_dashboard`, `output/weather_dashboard.html`, opened in a browser:
+This is the report of `weather_dashboard`, `output/weather_dashboard.html`, opened in a browser. The screenshot is taken by hand and nothing regenerates it, so after changing the dashboard take a new one and commit it as `images/weather-dashboard.png`:
 
 ![Weather dashboard](images/weather-dashboard.png)
 
