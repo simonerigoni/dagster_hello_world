@@ -26,7 +26,10 @@ Overview of the status of the tasks of this project.
 - [x] Job, daily schedule and `cities.csv` sensor
 - [x] Resources for DuckDB, SQLite and the Open-Meteo API
 - [x] SQLite source `data/city_facts.sqlite` with population and elevation, and a seed to recreate it
-- [x] Local configuration in `.env` and `config.py`
+- [x] Configuration as constants in `config.py`, no `.env` file
 - [x] Asset graph picture
 - [x] Use uv and pre-commit
 - [x] Add CI
+- [x] Freshness policy on `raw_weather` and `city_summary`
+- [x] Run failure sensor `run_failure_alert` with an optional webhook
+- [x] `weather_dashboard` asset with a static HTML report

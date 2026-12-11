@@ -7,11 +7,19 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from dagster_hello_world.assets import cities, city_facts, city_summary, daily_weather, raw_weather
+from dagster_hello_world import config
+from dagster_hello_world.assets import (
+    cities,
+    city_facts,
+    city_summary,
+    daily_weather,
+    raw_weather,
+    weather_dashboard,
+)
 from dagster_hello_world.checks import all_checks
 from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource, Weather
 
-ASSETS = [cities, city_facts, raw_weather, daily_weather, city_summary]
+ASSETS = [cities, city_facts, raw_weather, daily_weather, city_summary, weather_dashboard]
 
 
 class FakeOpenMeteo(OpenMeteoResource):
@@ -24,6 +32,14 @@ class FakeOpenMeteo(OpenMeteoResource):
         if self.missing_temperatures:
             return Weather(None, None, 0.0)
         return Weather(latitude / 2, latitude / 4, 1.0)
+
+
+@pytest.fixture
+def dashboard_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A temporary report file, so the tests never write to the real output/ folder."""
+    path = tmp_path / "output" / "weather_dashboard.html"
+    monkeypatch.setattr(config, "DASHBOARD_PATH", path)
+    return path
 
 
 @pytest.fixture
@@ -62,7 +78,7 @@ def sqlite(tmp_path: Path) -> SQLiteResource:
 
 @pytest.fixture
 def materialize_weather(
-    database: DuckDBResource, cities_csv: Path, sqlite: SQLiteResource
+    database: DuckDBResource, cities_csv: Path, sqlite: SQLiteResource, dashboard_path: Path
 ) -> Callable[..., dg.ExecuteInProcessResult]:
     """Materialize the assets and their checks for one day, or for a range with `last_day`."""
 

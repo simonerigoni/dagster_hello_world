@@ -37,7 +37,7 @@ def test_resources_use_the_config() -> None:
 
 
 def test_job_runs_the_assets_and_the_checks(
-    database: DuckDBResource, cities_csv: Path, sqlite: SQLiteResource
+    database: DuckDBResource, cities_csv: Path, sqlite: SQLiteResource, dashboard_path: Path
 ) -> None:
     # The same definitions as the real ones, but with the fake API and the test SQLite file
     fake_defs = dg.Definitions(
@@ -53,7 +53,14 @@ def test_job_runs_the_assets_and_the_checks(
         for event in result.get_asset_materialization_events()
         if event.asset_key
     }
-    assert materialized == {"cities", "city_facts", "raw_weather", "daily_weather", "city_summary"}
+    assert materialized == {
+        "cities",
+        "city_facts",
+        "raw_weather",
+        "daily_weather",
+        "city_summary",
+        "weather_dashboard",
+    }
     assert len(result.get_asset_check_evaluations()) == 3
 
 
@@ -101,6 +108,10 @@ def test_schedule_runs_the_day_before() -> None:
     assert [request.partition_key for request in run_requests] == ["2026-12-02"]
 
 
+def test_failure_alert_is_one_of_the_sensors() -> None:
+    assert defs.resolve_sensor_def("run_failure_alert") is not None
+
+
 def test_sensor_starts_stopped() -> None:
     assert defs.resolve_sensor_def("cities_csv_sensor").default_status == (
         dg.DefaultSensorStatus.STOPPED
@@ -140,11 +151,12 @@ def test_sensor_starts_a_new_run_when_the_file_changes(cities_csv: Path) -> None
 def test_python_dash_m_prints_the_definitions(capsys: pytest.CaptureFixture[str]) -> None:
     runpy.run_module("dagster_hello_world.definitions", run_name="__main__")
     assert capsys.readouterr().out.splitlines() == [
-        "assets = ['cities', 'city_facts', 'city_summary', 'daily_weather', 'raw_weather']",
+        "assets = ['cities', 'city_facts', 'city_summary', 'daily_weather', 'raw_weather', "
+        "'weather_dashboard']",
         "checks = ['every_city_has_facts', 'every_city_present', 'no_null_temperatures']",
         "jobs = ['weather_job']",
         "schedules = ['weather_schedule']",
-        "sensors = ['cities_csv_sensor']",
+        "sensors = ['cities_csv_sensor', 'run_failure_alert']",
     ]
 
 

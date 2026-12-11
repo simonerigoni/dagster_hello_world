@@ -2,15 +2,15 @@
 #
 # python -m dagster_hello_world.assets
 
-import base64
-import io
 import warnings
+from datetime import UTC, datetime, timedelta
 
 import dagster as dg
 import duckdb
 from matplotlib.figure import Figure
 
 from dagster_hello_world import config
+from dagster_hello_world.dashboard import png_data_uri, render_dashboard
 from dagster_hello_world.resources import DuckDBResource, OpenMeteoResource, SQLiteResource
 
 # The single-run backfill policy of raw_weather is still marked as beta.
@@ -19,6 +19,15 @@ warnings.filterwarnings("ignore", category=dg.BetaWarning, message=".*backfill_p
 
 # One partition per day, from the first day to yesterday
 daily_partitions = dg.DailyPartitionsDefinition(start_date=config.FIRST_PARTITION_DATE)
+
+
+# The schedule runs every 24 hours, so a normal run never warns. One missed day warns (25 hours,
+# a day plus an hour for a late run) and two missed days fail. Dagster evaluates it by itself in
+# its daemon, which `dagster dev` starts, so no check or sensor is needed.
+# raw_weather counts any partition, so a backfill of old days also makes it fresh.
+daily_freshness = dg.FreshnessPolicy.time_window(
+    fail_window=timedelta(hours=48), warn_window=timedelta(hours=25)
+)
 
 
 def _table_metadata(connection: duckdb.DuckDBPyConnection, table: str) -> dict:
@@ -70,6 +79,7 @@ def city_facts(database: DuckDBResource, sqlite: SQLiteResource) -> dg.Materiali
     backfill_policy=dg.BackfillPolicy.single_run(),
     group_name=config.GROUP_NAME,
     kinds={"api", "duckdb"},
+    freshness_policy=daily_freshness,
 )
 def raw_weather(
     context: dg.AssetExecutionContext, database: DuckDBResource, open_meteo: OpenMeteoResource
@@ -130,13 +140,15 @@ def _temperature_chart(rows: list[tuple]) -> str:
     axes.set_ylabel("Temperature (°C)")
     axes.set_title("Average, minimum and maximum temperature per city")
     figure.tight_layout()
-    image = io.BytesIO()
-    figure.savefig(image, format="png")
-    encoded = base64.b64encode(image.getvalue()).decode("ascii")
-    return f"![temperatures](data:image/png;base64,{encoded})"
+    return f"![temperatures]({png_data_uri(figure)})"
 
 
-@dg.asset(deps=[daily_weather, city_facts], group_name=config.GROUP_NAME, kinds={"duckdb", "sql"})
+@dg.asset(
+    deps=[daily_weather, city_facts],
+    group_name=config.GROUP_NAME,
+    kinds={"duckdb", "sql"},
+    freshness_policy=daily_freshness,
+)
 def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
     """The temperatures, the rain, the population and the elevation of every city, with a chart."""
     with database.connect() as connection:
@@ -168,8 +180,33 @@ def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
     return dg.MaterializeResult(metadata=metadata)
 
 
+@dg.asset(
+    deps=[city_summary, daily_weather],
+    group_name=config.GROUP_NAME,
+    kinds={"duckdb", "html"},
+)
+def weather_dashboard(database: DuckDBResource) -> dg.MaterializeResult:
+    """A static HTML report with the city table and a temperature chart per city."""
+    with database.connect() as connection:
+        summary = connection.execute(
+            "SELECT city, country, population, elevation, days, temperature_min, "
+            "temperature_max, temperature_avg, precipitation_total FROM city_summary ORDER BY city"
+        ).fetchall()
+        daily = connection.execute(
+            "SELECT city, day, temperature_max, temperature_min, temperature_avg "
+            "FROM daily_weather ORDER BY city, day"
+        ).fetchall()
+        metadata = _table_metadata(connection, "city_summary")
+    generated_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    config.DASHBOARD_PATH.parent.mkdir(parents=True, exist_ok=True)
+    config.DASHBOARD_PATH.write_text(render_dashboard(summary, daily, generated_at), "utf-8")
+    # The row count and the preview are the ones of city_summary, which is what the page shows
+    metadata["path"] = dg.MetadataValue.path(str(config.DASHBOARD_PATH))
+    return dg.MaterializeResult(metadata=metadata)
+
+
 if __name__ == "__main__":
     # Each asset with the assets it depends on
-    for asset in [cities, city_facts, raw_weather, daily_weather, city_summary]:
+    for asset in [cities, city_facts, raw_weather, daily_weather, city_summary, weather_dashboard]:
         keys = sorted(key.to_user_string() for key in asset.asset_deps[asset.key])
         print(f"{asset.key.to_user_string()} depends on: {', '.join(keys) or 'nothing'}")

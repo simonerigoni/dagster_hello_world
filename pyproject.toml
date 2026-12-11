@@ -12,7 +12,6 @@ dependencies = [
     "dagster-webserver>=1.13.31",
     "duckdb>=2.0.1",
     "matplotlib>=3.11.2",
-    "python-dotenv>=1.2.4",
 ]
 
 [project.urls]

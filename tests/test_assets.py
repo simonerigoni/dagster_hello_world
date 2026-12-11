@@ -5,12 +5,14 @@ import runpy
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import timedelta
+from pathlib import Path
 
 import dagster as dg
 import pytest
 
 from dagster_hello_world import config
-from dagster_hello_world.assets import cities
+from dagster_hello_world.assets import cities, city_summary, raw_weather
 from dagster_hello_world.resources import DuckDBResource
 
 Materialize = Callable[..., dg.ExecuteInProcessResult]
@@ -121,7 +123,14 @@ def test_city_summary_has_one_row_per_city(
 
 def test_every_asset_reports_the_row_count_and_a_preview(materialize_weather: Materialize) -> None:
     result = materialize_weather()
-    for asset in ["cities", "city_facts", "raw_weather", "daily_weather", "city_summary"]:
+    for asset in [
+        "cities",
+        "city_facts",
+        "raw_weather",
+        "daily_weather",
+        "city_summary",
+        "weather_dashboard",
+    ]:
         metadata = metadata_of(result, asset)
         assert metadata["row_count"] == 2
         assert metadata["preview"].startswith("| ")
@@ -130,6 +139,52 @@ def test_every_asset_reports_the_row_count_and_a_preview(materialize_weather: Ma
 def test_city_summary_reports_the_chart_as_an_image(materialize_weather: Materialize) -> None:
     chart = metadata_of(materialize_weather(), "city_summary")["chart"]
     assert chart.startswith("![temperatures](data:image/png;base64,")
+
+
+def test_dashboard_writes_the_html_report(
+    materialize_weather: Materialize, dashboard_path: Path
+) -> None:
+    materialize_weather("2026-11-02", "2026-11-03")
+    page = dashboard_path.read_text(encoding="utf-8")
+    # The numbers of the city_summary table, and one chart for each of the two cities
+    for text in ["Alpha", "Beta", "100,000", "200,000", "22.5"]:
+        assert text in page
+    assert page.count("data:image/png;base64,") == 2
+
+
+def test_dashboard_reports_its_path_and_a_preview(
+    materialize_weather: Materialize, dashboard_path: Path
+) -> None:
+    metadata = metadata_of(materialize_weather(), "weather_dashboard")
+    assert metadata["path"] == str(dashboard_path)
+    assert metadata["row_count"] == 2
+    assert metadata["preview"].startswith("| city | country | population | elevation ")
+
+
+def test_dashboard_is_replaced_when_the_assets_run_again(
+    materialize_weather: Materialize, dashboard_path: Path
+) -> None:
+    materialize_weather("2026-11-02")
+    first = dashboard_path.read_text(encoding="utf-8")
+    materialize_weather("2026-11-02", "2026-11-04")
+    assert dashboard_path.read_text(encoding="utf-8") != first
+
+
+def freshness_policy(asset: dg.AssetsDefinition) -> dg.FreshnessPolicy | None:
+    return asset.specs_by_key[asset.key].freshness_policy
+
+
+def test_raw_weather_and_city_summary_must_be_fresh() -> None:
+    """A missed daily run warns after a day and an hour, two missed runs fail."""
+    expected = dg.FreshnessPolicy.time_window(
+        fail_window=timedelta(hours=48), warn_window=timedelta(hours=25)
+    )
+    assert freshness_policy(raw_weather) == expected
+    assert freshness_policy(city_summary) == expected
+
+
+def test_the_other_assets_have_no_freshness_policy() -> None:
+    assert freshness_policy(cities) is None
 
 
 def test_assets_are_in_the_weather_group() -> None:
@@ -145,6 +200,7 @@ def test_python_dash_m_prints_the_assets(capsys: pytest.CaptureFixture[str]) -> 
         "raw_weather depends on: cities",
         "daily_weather depends on: cities, raw_weather",
         "city_summary depends on: city_facts, daily_weather",
+        "weather_dashboard depends on: city_summary, daily_weather",
     ]
 
 
