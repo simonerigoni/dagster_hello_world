@@ -1,4 +1,4 @@
-"""Tests of the job, the schedule, the sensor and the definitions that wire everything."""
+"""Tests of the job, the automation, the sensors and the definitions that wire everything."""
 
 import os
 import runpy
@@ -128,20 +128,85 @@ def test_only_one_weather_job_run_can_use_the_database_at_a_time() -> None:
     } in instance["concurrency"]["runs"]["tag_concurrency_limits"]
 
 
-def test_schedule_runs_every_day_at_7_utc_and_starts_stopped() -> None:
-    schedule = defs.resolve_schedule_def("weather_schedule")
-    assert schedule.cron_schedule == "0 7 * * *"
-    assert schedule.execution_timezone in (None, "UTC")
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
+def test_there_is_no_schedule_any_more() -> None:
+    """Declarative automation replaces the daily schedule."""
+    assert not defs.schedules
 
 
-def test_schedule_runs_the_day_before() -> None:
-    schedule = defs.resolve_schedule_def("weather_schedule")
-    context = dg.build_schedule_context(
-        scheduled_execution_time=datetime(2026, 12, 3, 7, 0, tzinfo=UTC)
+def test_automation_sensor_starts_stopped_and_tags_its_runs() -> None:
+    """It starts stopped, so opening the UI never calls the API by itself. Its runs carry the
+    database tag, so dagster.yaml lets only one of them use the DuckDB file at a time."""
+    sensor = defs.resolve_sensor_def("default_automation_condition_sensor")
+    assert isinstance(sensor, dg.AutomationConditionSensorDefinition)
+    assert sensor.default_status == dg.DefaultSensorStatus.STOPPED
+    assert sensor.run_tags == {"database": "duckdb"}
+
+
+def evaluate(
+    instance: dg.DagsterInstance, when: datetime, cursor: object = None
+) -> dg.EvaluateAutomationConditionsResult:
+    return dg.evaluate_automation_conditions(
+        defs=defs,
+        instance=instance,
+        evaluation_time=when,
+        cursor=cursor,  # pyright: ignore[reportArgumentType]
     )
-    run_requests = schedule.evaluate_tick(context).run_requests or []
-    assert [request.partition_key for request in run_requests] == ["2026-12-02"]
+
+
+def report(instance: dg.DagsterInstance, asset: str, partition: str | None = None) -> None:
+    """Pretend that the asset was materialized, without running it."""
+    instance.report_runless_asset_event(
+        dg.AssetMaterialization(asset_key=asset, partition=partition)
+    )
+
+
+ASSET_NAMES = [
+    "cities",
+    "city_facts",
+    "raw_weather",
+    "daily_weather",
+    "city_summary",
+    "weather_dashboard",
+]
+
+
+def requested_keys(result: dg.EvaluateAutomationConditionsResult) -> set[str]:
+    """The assets that an evaluation asks to materialize, with the partition when there is one."""
+    return {
+        f"{name}[{partition}]" if partition else name
+        for name in ASSET_NAMES
+        for partition in result.get_requested_partitions(dg.AssetKey(name))
+    }
+
+
+def test_at_7_utc_cities_and_then_yesterday_of_raw_weather_are_requested() -> None:
+    instance = dg.DagsterInstance.ephemeral()
+    before = evaluate(instance, datetime(2026, 12, 3, 6, 0, tzinfo=UTC))
+    tick = evaluate(instance, datetime(2026, 12, 3, 7, 1, tzinfo=UTC), before.cursor)
+    # cities has no parents, so it runs at the tick. raw_weather waits for it
+    assert requested_keys(tick) == {"cities"}
+    report(instance, "cities")
+    after = evaluate(instance, datetime(2026, 12, 3, 7, 2, tzinfo=UTC), tick.cursor)
+    assert requested_keys(after) == {"raw_weather[2026-12-02]"}
+
+
+def test_downstream_assets_follow_when_raw_weather_changes() -> None:
+    """daily_weather runs after a new day of raw_weather, then city_summary, then the dashboard,
+    even when older days of raw_weather were never downloaded."""
+    instance = dg.DagsterInstance.ephemeral()
+    when = datetime(2026, 12, 3, 8, 0, tzinfo=UTC)
+    for asset in ["cities", "city_facts"]:
+        report(instance, asset)
+    first = evaluate(instance, when)
+    report(instance, "raw_weather", "2026-12-02")
+    second = evaluate(instance, when, first.cursor)
+    assert "daily_weather" in requested_keys(second)
+    report(instance, "daily_weather")
+    third = evaluate(instance, when, second.cursor)
+    assert "city_summary" in requested_keys(third)
+    report(instance, "city_summary")
+    fourth = evaluate(instance, when, third.cursor)
+    assert "weather_dashboard" in requested_keys(fourth)
 
 
 def test_failure_alert_is_one_of_the_sensors() -> None:
@@ -191,8 +256,8 @@ def test_python_dash_m_prints_the_definitions(capsys: pytest.CaptureFixture[str]
         "'weather_dashboard']",
         "checks = ['every_city_has_facts', 'every_city_present', 'no_null_temperatures']",
         "jobs = ['weather_job']",
-        "schedules = ['weather_schedule']",
-        "sensors = ['cities_csv_sensor', 'run_failure_alert']",
+        "sensors = ['cities_csv_sensor', 'default_automation_condition_sensor', "
+        "'run_failure_alert']",
     ]
 
 
@@ -200,6 +265,6 @@ def test_python_dash_m_prints_the_automation(capsys: pytest.CaptureFixture[str])
     runpy.run_module("dagster_hello_world.defs.automation", run_name="__main__")
     assert capsys.readouterr().out.splitlines() == [
         "weather_job.name = 'weather_job'",
-        "weather_schedule.name = 'weather_schedule'",
+        "automation_sensor.name = 'default_automation_condition_sensor'",
         "cities_csv_sensor.name = 'cities_csv_sensor'",
     ]

@@ -21,12 +21,28 @@ warnings.filterwarnings("ignore", category=dg.BetaWarning, message=".*backfill_p
 daily_partitions = dg.DailyPartitionsDefinition(start_date=config.FIRST_PARTITION_DATE)
 
 
-# The schedule runs every 24 hours, so a normal run never warns. One missed day warns (25 hours,
+# The automation runs every 24 hours, so a normal run never warns. One missed day warns (25 hours,
 # a day plus an hour for a late run) and two missed days fail. Dagster evaluates it by itself in
 # its daemon, which `dagster dev` starts, so no check or sensor is needed.
 # raw_weather counts any partition, so a backfill of old days also makes it fresh.
 daily_freshness = dg.FreshnessPolicy.time_window(
     fail_window=timedelta(hours=48), warn_window=timedelta(hours=25)
+)
+
+# Declarative automation, evaluated by the default_automation_condition_sensor.
+# cities has no parents, so on_cron requests it at every tick. raw_weather waits until cities
+# has run since the tick, then on_cron requests its latest partition: the day before.
+every_day = dg.AutomationCondition.on_cron(config.DAILY_CRON)
+# The other assets run as soon as one of their parents changes, like eager(). But eager() waits
+# while any day of raw_weather is missing, and daily_weather reads all the days, so days that
+# were never downloaded would block it forever. So only the latest day of raw_weather (and the
+# other parents, which have no partitions) must be there; older days are backfilled by hand.
+latest_parent_missing = dg.AutomationCondition.any_deps_match(
+    dg.AutomationCondition.missing() & dg.AutomationCondition.in_latest_time_window()
+)
+when_parents_change = (
+    dg.AutomationCondition.eager().without(~dg.AutomationCondition.any_deps_missing())
+    & ~latest_parent_missing
 )
 
 
@@ -46,7 +62,7 @@ def _table_metadata(connection: duckdb.DuckDBPyConnection, table: str) -> dict:
     }
 
 
-@dg.asset(group_name=config.GROUP_NAME, kinds={"csv", "duckdb"})
+@dg.asset(group_name=config.GROUP_NAME, kinds={"csv", "duckdb"}, automation_condition=every_day)
 def cities(database: DuckDBResource) -> dg.MaterializeResult:
     """The cities of data/cities.csv."""
     with database.connect() as connection:
@@ -80,6 +96,7 @@ def city_facts(database: DuckDBResource, sqlite: SQLiteResource) -> dg.Materiali
     group_name=config.GROUP_NAME,
     kinds={"api", "duckdb"},
     freshness_policy=daily_freshness,
+    automation_condition=every_day,
 )
 def raw_weather(
     context: dg.AssetExecutionContext, database: DuckDBResource, open_meteo: OpenMeteoResource
@@ -104,7 +121,12 @@ def raw_weather(
         return dg.MaterializeResult(metadata=_table_metadata(connection, "raw_weather"))
 
 
-@dg.asset(deps=[raw_weather, cities], group_name=config.GROUP_NAME, kinds={"duckdb", "sql"})
+@dg.asset(
+    deps=[raw_weather, cities],
+    group_name=config.GROUP_NAME,
+    kinds={"duckdb", "sql"},
+    automation_condition=when_parents_change,
+)
 def daily_weather(database: DuckDBResource) -> dg.MaterializeResult:
     """The weather with the country of the city and the average temperature of the day."""
     with database.connect() as connection:
@@ -148,6 +170,7 @@ def _temperature_chart(rows: list[tuple]) -> str:
     group_name=config.GROUP_NAME,
     kinds={"duckdb", "sql"},
     freshness_policy=daily_freshness,
+    automation_condition=when_parents_change,
 )
 def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
     """The temperatures, the rain, the population and the elevation of every city, with a chart."""
@@ -184,6 +207,7 @@ def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
     deps=[city_summary, daily_weather],
     group_name=config.GROUP_NAME,
     kinds={"duckdb", "html"},
+    automation_condition=when_parents_change,
 )
 def weather_dashboard(database: DuckDBResource) -> dg.MaterializeResult:
     """A static HTML report with the city table and a temperature chart per city."""

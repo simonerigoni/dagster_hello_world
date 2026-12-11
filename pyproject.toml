@@ -50,8 +50,8 @@ filterwarnings = [
     "ignore::dagster.BetaWarning",
     # Dagster itself still uses utcfromtimestamp, which Python 3.15 deprecates
     "ignore:datetime.datetime.utcfromtimestamp:DeprecationWarning",
-    # Dagster's own schedule code uses an API that it has deprecated
-    "ignore:Function `JobDefinition.run_request_for_partition`:DeprecationWarning",
+    # Dagster's automation code still uses asyncio.iscoroutinefunction, deprecated in Python 3.15
+    "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning",
     # The tests run the modules with `python -m` (runpy) after importing them
     "ignore:.*found in sys.modules:RuntimeWarning",
 ]

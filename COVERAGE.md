@@ -3,10 +3,10 @@
 | src/dagster\_hello\_world/\_\_init\_\_.py      |        0 |        0 |     100% |
 | src/dagster\_hello\_world/config.py            |       33 |        0 |     100% |
 | src/dagster\_hello\_world/dashboard.py         |       46 |        0 |     100% |
-| src/dagster\_hello\_world/definitions.py       |       13 |        0 |     100% |
+| src/dagster\_hello\_world/definitions.py       |       12 |        0 |     100% |
 | src/dagster\_hello\_world/defs/\_\_init\_\_.py |        0 |        0 |     100% |
 | src/dagster\_hello\_world/defs/alerts.py       |       24 |        0 |     100% |
-| src/dagster\_hello\_world/defs/assets.py       |       82 |        0 |     100% |
+| src/dagster\_hello\_world/defs/assets.py       |       85 |        0 |     100% |
 | src/dagster\_hello\_world/defs/automation.py   |       16 |        0 |     100% |
 | src/dagster\_hello\_world/defs/checks.py       |       26 |        0 |     100% |
 | src/dagster\_hello\_world/defs/resources.py    |       45 |        0 |     100% |
@@ -16,11 +16,11 @@
 | tests/conftest.py                              |       49 |        0 |     100% |
 | tests/test\_alerts.py                          |       81 |        0 |     100% |
 | tests/test\_assets.py                          |       99 |        0 |     100% |
-| tests/test\_automation.py                      |      100 |        0 |     100% |
+| tests/test\_automation.py                      |      127 |        0 |     100% |
 | tests/test\_checks.py                          |       40 |        0 |     100% |
 | tests/test\_config.py                          |       32 |        0 |     100% |
 | tests/test\_dashboard.py                       |       47 |        0 |     100% |
 | tests/test\_graph.py                           |      136 |        0 |     100% |
 | tests/test\_resources.py                       |       76 |        0 |     100% |
 | tests/test\_seed\_city\_facts.py               |       52 |        0 |     100% |
-| **TOTAL**                                      | **1177** |    **0** | **100%** |
+| **TOTAL**                                      | **1206** |    **0** | **100%** |
