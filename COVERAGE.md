@@ -6,7 +6,7 @@
 | src/dagster\_hello\_world/definitions.py       |       12 |        0 |     100% |
 | src/dagster\_hello\_world/defs/\_\_init\_\_.py |        0 |        0 |     100% |
 | src/dagster\_hello\_world/defs/alerts.py       |       24 |        0 |     100% |
-| src/dagster\_hello\_world/defs/assets.py       |       93 |        0 |     100% |
+| src/dagster\_hello\_world/defs/assets.py       |       85 |        0 |     100% |
 | src/dagster\_hello\_world/defs/automation.py   |       16 |        0 |     100% |
 | src/dagster\_hello\_world/defs/checks.py       |       26 |        0 |     100% |
 | src/dagster\_hello\_world/defs/resources.py    |       46 |        0 |     100% |
@@ -15,7 +15,7 @@
 | tests/\_\_init\_\_.py                          |        0 |        0 |     100% |
 | tests/conftest.py                              |       57 |        0 |     100% |
 | tests/test\_alerts.py                          |       81 |        0 |     100% |
-| tests/test\_assets.py                          |      130 |        0 |     100% |
+| tests/test\_assets.py                          |      104 |        0 |     100% |
 | tests/test\_automation.py                      |      127 |        0 |     100% |
 | tests/test\_checks.py                          |       40 |        0 |     100% |
 | tests/test\_config.py                          |       32 |        0 |     100% |
@@ -24,4 +24,4 @@
 | tests/test\_resources.py                       |       81 |        0 |     100% |
 | tests/test\_seed\_city\_facts.py               |       52 |        0 |     100% |
 | tests/test\_smoke.py                           |       45 |        0 |     100% |
-| **TOTAL**                                      | **1304** |    **0** | **100%** |
+| **TOTAL**                                      | **1270** |    **0** | **100%** |
