@@ -9,7 +9,6 @@ Overview of the status of the tasks of this project.
 ### To do
 
 - [ ] Add a Medium story and a Blogspot post about the project
-- [ ] Add a screenshot of the Dagster UI to the README
 - [ ] Add more cities (also add them to `CITY_FACTS` and re-run the seed), or more daily values such as the wind speed
 
 ### In Progress
@@ -36,3 +35,5 @@ Overview of the status of the tasks of this project.
 - [x] Dagster project layout of the `dg` CLI, with a `defs/` folder
 - [x] Declarative automation instead of the daily schedule
 - [x] Backfill of past days from the Open-Meteo archive API, one call per city
+- [x] `dg check defs` in CI and an end-to-end smoke test
+- [x] Screenshot of the Dagster UI in the README
