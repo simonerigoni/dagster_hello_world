@@ -62,25 +62,6 @@ def _table_metadata(connection: duckdb.DuckDBPyConnection, table: str) -> dict:
     }
 
 
-def _weather_metadata(
-    connection: duckdb.DuckDBPyConnection, table: str, first_day: str, last_day: str
-) -> dict:
-    """The table metadata, plus the days written by this run and the cities written in them.
-
-    The numbers are stored as numbers, so the Dagster UI can plot them across runs.
-    """
-    row = connection.execute(
-        f"SELECT count(DISTINCT city) FROM {table} WHERE day BETWEEN ? AND ?", [first_day, last_day]
-    ).fetchone()
-    city_count = row[0] if row else 0
-    return {
-        **_table_metadata(connection, table),
-        "first_day": str(first_day),
-        "last_day": str(last_day),
-        "city_count": city_count,
-    }
-
-
 @dg.asset(group_name=config.GROUP_NAME, kinds={"csv", "duckdb"}, automation_condition=every_day)
 def cities(database: DuckDBResource) -> dg.MaterializeResult:
     """The cities of data/cities.csv."""
@@ -142,10 +123,7 @@ def raw_weather(
                 "INSERT INTO raw_weather VALUES (?, ?, ?, ?, ?)",
                 [[name, day, *weather] for day, weather in weather_by_day.items()],
             )
-        # Only the days of this run: its partition, or the range of a backfill
-        return dg.MaterializeResult(
-            metadata=_weather_metadata(connection, "raw_weather", first_day, last_day)
-        )
+        return dg.MaterializeResult(metadata=_table_metadata(connection, "raw_weather"))
 
 
 @dg.asset(
@@ -172,14 +150,7 @@ def daily_weather(database: DuckDBResource) -> dg.MaterializeResult:
             INNER JOIN cities ON cities.name = raw_weather.city
             ORDER BY raw_weather.day, cities.name
         """)
-        # daily_weather is not partitioned and is rebuilt in full every run, so the whole
-        # table is what this run wrote
-        first_day, last_day = connection.execute(
-            "SELECT min(day), max(day) FROM daily_weather"
-        ).fetchone() or (None, None)
-        return dg.MaterializeResult(
-            metadata=_weather_metadata(connection, "daily_weather", str(first_day), str(last_day))
-        )
+        return dg.MaterializeResult(metadata=_table_metadata(connection, "daily_weather"))
 
 
 def _temperature_chart(rows: list[tuple]) -> str:
@@ -233,17 +204,7 @@ def city_summary(database: DuckDBResource) -> dg.MaterializeResult:
             "FROM city_summary WHERE temperature_avg IS NOT NULL ORDER BY city"
         ).fetchall()
         metadata = _table_metadata(connection, "city_summary")
-        # The average of the city averages, and the rain of every city and day together.
-        # Floats, so the Dagster UI plots them across runs. None when there is no weather yet.
-        avg_temperature, total_precipitation = connection.execute(
-            "SELECT round(avg(temperature_avg), 1), round(sum(precipitation_total), 1) "
-            "FROM city_summary"
-        ).fetchone() or (None, None)
     metadata["chart"] = dg.MetadataValue.md(_temperature_chart(chart_rows))
-    metadata["avg_temperature"] = float(avg_temperature) if avg_temperature is not None else None
-    metadata["total_precipitation"] = (
-        float(total_precipitation) if total_precipitation is not None else None
-    )
     return dg.MaterializeResult(metadata=metadata)
 
 
