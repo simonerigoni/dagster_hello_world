@@ -205,6 +205,10 @@ This is the same lineage as the Dagster UI shows it. It is exported by hand: ope
 
 ![Dagster global asset lineage](images/Global_asset_lineage.svg)
 
+This is a screenshot of the Global Asset Lineage page in the Dagster UI (`dg dev`), after materializing every asset and every partition of `raw_weather`, so all the nodes are green:
+
+![Dagster UI Global Asset Lineage](images/dagster_ui_asset_lineage.png)
+
 This is the report of `weather_dashboard`, `output/weather_dashboard.html`, opened in a browser. Dagster rewrites the HTML every time `weather_dashboard` runs, by hand, with `weather_job` or with the daily automation (once `default_automation_condition_sensor` is on), so it always shows the latest run. The screenshot is taken by hand and nothing regenerates it, so after changing the dashboard take a new one and commit it as `images/weather-dashboard.png`:
 
 ![Weather dashboard](images/weather-dashboard.png)
