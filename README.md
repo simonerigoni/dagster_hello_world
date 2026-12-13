@@ -27,9 +27,19 @@ The project also shows:
 
 The automation conditions are evaluated by `default_automation_condition_sensor`. This project defines it in `defs/automation.py` only to give its runs the `database: duckdb` tag. It and `cities_csv_sensor` start stopped, so opening the UI never calls the API by itself; `run_failure_alert` starts on.
 
-## Software and libraries
+## Software and Libraries
 
-This project uses Python 3.15, [uv](https://docs.astral.sh/uv/), `dagster`, `dagster-webserver`, `duckdb` and `matplotlib`. The API client uses `urllib` and the SQLite source `sqlite3`, both from the standard library. It is a Python package with the `src` layout, built with `uv_build`, in the `dg` project layout: `definitions.py` loads `defs/` with `load_from_defs_folder`, and the helpers stay next to it.
+This project uses Python 3.15 and the most important packages are:
+
+- [uv](https://docs.astral.sh/uv/)
+- [dagster](https://dagster.io/)
+- [dagster-webserver](https://dagster.io/)
+- [DuckDB](https://duckdb.org/)
+- [matplotlib](https://matplotlib.org/)
+
+## Project structure
+
+The package lives in `src/dagster_hello_world`, in the `dg` project layout:
 
 ```text
 src/dagster_hello_world
