@@ -14,15 +14,15 @@ PROJECT_NAME = "dagster_hello_world"
 
 # Paths. The package lives in src/dagster_hello_world, the repository root is two levels up.
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "data"
-CITIES_CSV = DATA / "cities.csv"
+DATA_FOLDER = ROOT / "data"
+CITIES_CSV = DATA_FOLDER / "cities.csv"
 IMAGES = ROOT / "images"
 ASSET_GRAPH_PNG = IMAGES / "asset-graph.png"
 
 # DuckDB file. Created on the first run and ignored by Git.
 DUCKDB_PATH = ROOT / "temp" / "dagster_hello_world.duckdb"
 # Committed source file with city population and elevation. Tests can point it elsewhere.
-SQLITE_PATH = DATA / "city_facts.sqlite"
+SQLITE_PATH = DATA_FOLDER / "city_facts.sqlite"
 # The static HTML report written by the weather_dashboard asset. Ignored by Git.
 DASHBOARD_PATH = ROOT / "output" / "weather_dashboard.html"
 # The historical weather (archive) API serves every day from 1940 to yesterday. The forecast API
@@ -43,7 +43,7 @@ DAILY_CRON = "0 7 * * *"
 if __name__ == "__main__":
     print(f"{PROJECT_NAME = }")
     print(f"{ROOT = }")
-    print(f"{DATA = }")
+    print(f"{DATA_FOLDER = }")
     print(f"{CITIES_CSV = }")
     print(f"{IMAGES = }")
     print(f"{ASSET_GRAPH_PNG = }")

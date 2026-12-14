@@ -12,7 +12,7 @@ from dagster_hello_world import config
 CONSTANTS = [
     "PROJECT_NAME",
     "ROOT",
-    "DATA",
+    "DATA_FOLDER",
     "CITIES_CSV",
     "IMAGES",
     "ASSET_GRAPH_PNG",
@@ -31,7 +31,7 @@ CONSTANTS = [
 def test_paths_are_fixed_constants() -> None:
     """The paths are not secrets, so they are plain constants and need no .env file."""
     assert config.DUCKDB_PATH == config.ROOT / "temp" / "dagster_hello_world.duckdb"
-    assert config.SQLITE_PATH == config.DATA / "city_facts.sqlite"
+    assert config.SQLITE_PATH == config.DATA_FOLDER / "city_facts.sqlite"
     assert config.DASHBOARD_PATH == config.ROOT / "output" / "weather_dashboard.html"
     assert config.OPEN_METEO_URL == "https://archive-api.open-meteo.com/v1/archive"
 
