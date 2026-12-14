@@ -60,7 +60,7 @@ src/dagster_hello_world
 
 Have a look at the `data` folder and its [DATA.md](data/DATA.md) file.
 
-## Configuration
+## Local configuration
 
 To set up a local environment and install all dependencies, run `uv sync` from the project folder.
 
@@ -198,7 +198,7 @@ The report of `weather_dashboard`, rewritten every time it runs. The screenshot 
 
 In the [TODO.md](TODO.md) file you can find the list of tasks and ongoing activities.
 
-## Licensing and acknowledgements
+## Licensing and Acknowledgements
 
 Have a look at [LICENSE.md](LICENSE.md). The weather data comes from [Open-Meteo](https://open-meteo.com/), which is free for non-commercial use with attribution, see its [terms](https://open-meteo.com/en/terms).
 
