@@ -23,5 +23,5 @@
 | tests/test\_graph.py                           |      136 |        0 |     100% |
 | tests/test\_resources.py                       |       81 |        0 |     100% |
 | tests/test\_seed\_city\_facts.py               |       52 |        0 |     100% |
-| tests/test\_smoke.py                           |       45 |        0 |     100% |
-| **TOTAL**                                      | **1270** |    **0** | **100%** |
+| tests/test\_smoke.py                           |       55 |        0 |     100% |
+| **TOTAL**                                      | **1280** |    **0** | **100%** |

@@ -6,6 +6,7 @@ answers the Open-Meteo calls with a canned response, so it needs no network.
 
 import io
 import json
+import runpy
 import shutil
 import sqlite3
 import urllib.request
@@ -88,5 +89,22 @@ def test_the_real_definitions_materialize_every_asset_and_pass_the_checks(
     assert duckdb_path.exists()
     assert dashboard_path.exists()
     assert fake_open_meteo
-    with sqlite3.connect(sqlite_path) as connection:
+    # `with sqlite3.connect(...)` only ends the transaction, so close the connection explicitly
+    connection = sqlite3.connect(sqlite_path)
+    try:
         assert connection.execute("SELECT count(*) FROM city_facts").fetchone()[0] == 5
+    finally:
+        connection.close()
+
+
+def test_running_the_file_runs_the_smoke_test(capsys: pytest.CaptureFixture[str]) -> None:
+    """python tests/test_smoke.py runs the smoke test and exits with 0."""
+    with pytest.raises(SystemExit) as exit_info:
+        runpy.run_path(__file__, run_name="__main__")
+    assert exit_info.value.code == 0
+    assert "1 passed" in capsys.readouterr().out
+
+
+if __name__ == "__main__":
+    # Run only the smoke test: running this file again would call this block again
+    raise SystemExit(pytest.main([__file__, "-k", "not running_the_file"]))

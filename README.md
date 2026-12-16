@@ -113,6 +113,15 @@ cp dagster.yaml temp/dagster_home/
 DAGSTER_HOME=$PWD/temp/dagster_home uv run dg dev
 ```
 
+On Windows PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force temp/dagster_home
+Copy-Item dagster.yaml temp/dagster_home/
+$env:DAGSTER_HOME = "$PWD/temp/dagster_home"
+uv run dg dev
+```
+
 ### Backfilling past days
 
 The daily automation only downloads the latest day, so older days, from `FIRST_PARTITION_DATE` (2026-11-01) to yesterday, are filled with a backfill. To go further back, move `FIRST_PARTITION_DATE` back. The project uses the Open-Meteo [historical weather API](https://open-meteo.com/en/docs/historical-weather-api), which serves every day from 1940 to yesterday, for the daily run and for backfills.
