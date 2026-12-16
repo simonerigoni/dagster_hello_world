@@ -185,9 +185,9 @@ The same lineage as exported by hand from the Global asset lineage page in `dg d
 
 ![Dagster global asset lineage](images/Global_asset_lineage.svg)
 
-A screenshot of the Global Asset Lineage page in the Dagster UI, after materializing every asset and every partition of `raw_weather`:
+A screenshot of the Catalog page in the Dagster UI, after materializing every asset and every partition of `raw_weather`:
 
-![Dagster UI Global Asset Lineage](images/dagster_ui_asset_lineage.png)
+![Dagster UI Catalog](images/dagster_ui_catalog.png)
 
 The report of `weather_dashboard`, rewritten every time it runs. The screenshot is taken by hand, so after changing the dashboard take a new one and commit it as `images/weather-dashboard.png`:
 
