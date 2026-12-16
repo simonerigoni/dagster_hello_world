@@ -193,15 +193,15 @@ The report of `weather_dashboard`, rewritten every time it runs. The screenshot 
 
 ![Weather dashboard](images/weather-dashboard.png)
 
-`city_summary` after a backfill of all the days from 2026-11-01 to 2026-12-02 (32 days):
+`city_summary` after a backfill of all the days from 2026-11-01 to 2026-12-03 (33 days), the same run as the screenshot above:
 
 | City | Country | Population | Elevation (m) | Days | Min (°C) | Max (°C) | Average (°C) | Rain (mm) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Groningen | Netherlands | 238,000 | 7 | 32 | -3.8 | 13.0 | 4.5 | 55.3 |
-| Lisbon | Portugal | 567,000 | 2 | 32 | 9.5 | 25.9 | 16.4 | 226.5 |
-| Milan | Italy | 1,372,000 | 120 | 32 | -1.9 | 16.1 | 8.4 | 137.2 |
-| Oslo | Norway | 709,000 | 23 | 32 | -9.9 | 9.0 | 0.9 | 28.0 |
-| Zurich | Switzerland | 436,000 | 408 | 32 | -2.4 | 14.7 | 5.4 | 184.3 |
+| Groningen | Netherlands | 238,000 | 7 | 33 | -3.8 | 13.0 | 4.5 | 55.5 |
+| Lisbon | Portugal | 567,000 | 2 | 33 | 8.7 | 25.9 | 16.2 | 226.5 |
+| Milan | Italy | 1,372,000 | 120 | 33 | -1.9 | 16.1 | 8.2 | 137.2 |
+| Oslo | Norway | 709,000 | 23 | 33 | -9.9 | 9.0 | 0.9 | 28.0 |
+| Zurich | Switzerland | 436,000 | 408 | 33 | -2.4 | 14.7 | 5.3 | 184.3 |
 
 ## List of activities
 
