@@ -1,12 +1,12 @@
 # Files, directories or patterns that should be excluded from Git tracking
 
-# Temp stuff, for example the local DuckDB database and the Dagster home
+# Temp stuff
 temp/
 
 # A stray .env file, ignored so it is never committed by accident
 .env
 
-# Virtual enviroment
+# Virtual environment
 .venv/
 
 # Python compiled files
